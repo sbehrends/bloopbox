@@ -936,8 +936,12 @@ credentials and reconnection. Baileys reaches it through four injected functions
 
 ### Where Baileys 7 differs from what the guides show
 
-Baileys is pinned to `7.0.0-rc14` exactly, a release candidate (it is what the `latest` tag points
-at). Most examples online are for 6.x, and several of their habits are wrong here:
+Baileys is pinned to `7.1.0` exactly, a stable release that carries
+7.0.2's security fixes. It replaced `7.0.0-rc14` on 2026-12-06, and 7.1.0 reads the rc14
+session files as they are, so an upgrade keeps the pairing. `ws` is forced to `^8.23.1` by an npm
+`overrides` entry, because `engine.io-client` pins `~8.21` and the production audit fails on the
+pong-flood advisory below 8.23. Most examples online are for 6.x, and several of their habits are
+wrong here:
 
 - **The QR is never printed.** `printQRInTerminal` is deprecated and does nothing; the code arrives
   on `connection.update`, and the bridge forwards it to the admin panel, which is the only screen
@@ -1039,7 +1043,7 @@ and not 45: two stalled hosts still answer inside the minute.
 
 ### "Delete for everyone"
 
-Baileys 7.0.0-rc14 reports it on `messages.update` as `{ key: { …the revoker's key, id: <deleted
+Baileys 7.1.0 reports it on `messages.update` as `{ key: { …the revoker's key, id: <deleted
 id> }, update: { message: null, messageStubType: REVOKE } }` (`Utils/process-message.js`), and lets
 it through from other users on purpose. The client turns that into a `revoked` event addressed like a
 voice note; the bridge runs it through `whitelist.evaluate`, and only for an allowed chat sends

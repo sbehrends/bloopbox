@@ -161,7 +161,8 @@ Direction and locked decisions in [`docs/BRAND.md`](../../docs/BRAND.md).
 
 ## Baileys 7 notes
 
-Pinned to `7.0.0-rc14` exactly; only a human bumps it. Lifecycle reasoning:
+Pinned to `7.1.0` exactly; only a human bumps it. `ws` is held at `^8.23.1` by `overrides` in
+`package.json` for the production audit — drop it once `engine.io-client` allows 8.23. Lifecycle reasoning:
 [`docs/architecture.md` § The WhatsApp connection](../../docs/architecture.md#the-whatsapp-connection).
 
 - `printQRInTerminal` does nothing. The QR arrives on `connection.update` and goes to the panel.

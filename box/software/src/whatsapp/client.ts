@@ -256,7 +256,7 @@ export function voiceNoteContent(
 /**
  * The id of the message a `messages.update` entry says was deleted for everyone, or null.
  *
- * How Baileys 7.0.0-rc14 reports it (`Utils/process-message.js`, the `REVOKE` protocol message):
+ * How Baileys 7.1.0 reports it (`Utils/process-message.js`, the `REVOKE` protocol message):
  * `{ key: { ...the revoker's key, id: <the deleted message's id> }, update: { message: null,
  * messageStubType: REVOKE } }`. So `key.remoteJid` is the chat, `key.participant` whoever
  * deleted it in a group, and `key.id` the note to take back.

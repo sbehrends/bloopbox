@@ -286,9 +286,9 @@ contact picker with no account behind it is a form that silently cannot work.
 - **Linked** — Contacts, Sending (read-only mode), Quiet hours, WhatsApp, Wi-Fi, then Advanced
   (Audio, Button timings, Device health, Factory reset). *Read receipts* is a setting for a live
   account, so it appears only once the state is `connected`.
-- **Each contact row asks phone or group first**, then shows only that kind's control: the number
-  field, or a search over the linked account's groups (case and accents ignored, six matches at a
-  time). A chosen group stays listed alone until the parent searches again, and a group already on
+- **Each contact row asks Person or Group first**, then shows only that kind's control: the number
+  field, or a search over the linked account's groups (case, accents and emoji ignored, every typed
+  word matched in any order, six matches at a time). A chosen group stays listed alone until the parent searches again, and a group already on
   another button is listed but cannot be picked.
 - **Contacts ends with a link to the site's portrait page** (`/portrait-print/` on the bloopbox
   site), which frames a photo of each contact to print for the box. It opens in a new tab and runs

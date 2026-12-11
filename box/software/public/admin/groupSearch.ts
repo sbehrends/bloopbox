@@ -17,9 +17,28 @@ export type GroupMatches = {
   readonly hidden: number;
 };
 
-/** Case and accents ignored: "Familia" finds "Família", "abuela" finds "Abuela 💛". */
+/**
+ * Pictographs, flags, skin tones, joiners and tag characters. None of these can be typed on a
+ * plain keyboard, and most parents will not try, so a group's emoji never stand between words.
+ */
+const EMOJI =
+  /\p{Extended_Pictographic}|\p{Regional_Indicator}|\p{Emoji_Modifier}|\u200D|[\u{E0020}-\u{E007F}]/gu;
+
+/** Case, accents and emoji ignored: "Familia" finds "Família", "abuela" finds "Abuela 💛". */
 export function foldForSearch(text: string): string {
-  return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim();
+  return text
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+    .replace(EMOJI, ' ')
+    .toLowerCase()
+    .replace(/\s+/gu, ' ')
+    .trim();
+}
+
+/** Every typed word must appear, in any order: "silva fam" finds "Família 🏠 Silva". */
+function hasEveryWord(subject: string, words: readonly string[]): boolean {
+  const folded = foldForSearch(subject);
+  return words.every((word) => folded.includes(word));
 }
 
 export function matchGroups(
@@ -28,11 +47,13 @@ export function matchGroups(
   selectedId: string | null,
   limit: number = GROUP_LIST_LIMIT,
 ): GroupMatches {
-  const needle = foldForSearch(query);
+  const words = foldForSearch(query)
+    .split(' ')
+    .filter((word) => word.length > 0);
   const selected = groups.find((group) => group.id === selectedId);
   const matches = groups
     .filter((group) => group.id !== selectedId)
-    .filter((group) => needle.length === 0 || foldForSearch(group.subject).includes(needle))
+    .filter((group) => hasEveryWord(group.subject, words))
     .toSorted((a, b) => a.subject.localeCompare(b.subject));
   const room = Math.max(0, limit - (selected ? 1 : 0));
   return {

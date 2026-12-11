@@ -184,7 +184,7 @@ export function renderContacts(
         : [...groups];
 
     const phone = textInput(startsAsGroup ? '' : contact.target, {
-      placeholder: '15551234567',
+      placeholder: 'e.g. 0044 7700 900123',
       inputMode: 'tel',
       autocomplete: 'off',
     });
@@ -202,8 +202,8 @@ export function renderContacts(
     kindSwitch.setAttribute('aria-label', `What ${BUTTON_LABELS[key]} reaches`);
     const kindButtons = new Map<TargetKind, HTMLButtonElement>();
     for (const [value, label] of [
-      ['phone', 'A phone number'],
-      ['group', 'A WhatsApp group'],
+      ['phone', 'Person'],
+      ['group', 'Group'],
     ] as const) {
       const option = element('button', 'choice', label);
       option.type = 'button';

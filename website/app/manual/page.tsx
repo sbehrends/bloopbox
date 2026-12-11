@@ -558,14 +558,14 @@ export default function Manual() {
               </p>
               <ul className={styles.list}>
                 <li>
-                  <strong>A phone number, with its country code.</strong> Write it however you like:{' '}
+                  <strong>Person: a phone number, with its country code.</strong> Write it however you like:{' '}
                   <code>+54 9 11 5555 5555</code>, <code>005491155555555</code> and{' '}
                   <code>5491155555555</code> are all read as the same person. A number with a leading
                   zero and no country code is rejected rather than guessed at — guessing would ring a
                   stranger.
                 </li>
                 <li>
-                  <strong>A WhatsApp group,</strong> found by typing part of its name, once WhatsApp is linked.
+                  <strong>Group: a WhatsApp group,</strong> found by typing part of its name, once WhatsApp is linked.
                   Putting the family group on a button means everyone in it can reach your child, and
                   everyone in it hears what your child sends. That is usually exactly what you want
                   from &ldquo;the cousins&rdquo;, and it is worth deciding on purpose.

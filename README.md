@@ -160,9 +160,9 @@ The codes rotate every 20 seconds and the panel keeps up on its own.
 
 ### Assigning the three buttons
 
-Under **Contacts**, give each button a name, then choose what it reaches: a **phone number** with its
-country code (a number with a national trunk prefix and no country code is rejected rather than
-guessed at, because a guess could reach a stranger), or a **WhatsApp group**, found by typing part
+Under **Contacts**, give each button a name, then choose what it reaches: a **Person**, by their phone
+number with its country code (a number with a national trunk prefix and no country code is rejected rather than
+guessed at, because a guess could reach a stranger), or a **Group**, found by typing part
 of its name among the linked account's groups. Assigning a group means everyone in it can send to the child and hears what the child
 sends.
 

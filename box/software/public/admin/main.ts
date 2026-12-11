@@ -17,6 +17,7 @@ import {
   type ContactView,
   type GroupOption,
 } from './contacts.ts';
+import { showRestarting } from './restartOverlay.ts';
 import { describeRecentEvent, readRecentEvents, type RecentEventView } from './recentEvents.ts';
 import type { ServerToSimulatorEvents, SimulatorToServerEvents } from '../../src/ipc/events.ts';
 
@@ -1590,39 +1591,13 @@ function saveButton(label: string, run: () => Promise<void>): HTMLButtonElement 
   return actionButton(label, run, reportError);
 }
 
-/**
- * Tells the user the device is coming back.
- *
- * Socket.io reconnects on its own, so this is only about not leaving them staring at a page
- * that has silently stopped updating.
- */
+/** Says the save landed and hands the page to the overlay until the box is back. */
 function noteRestarting(): void {
-  if (!statusLine) return;
-  statusLine.textContent = 'Saved — device restarting to apply settings…';
-  statusLine.classList.remove('error');
-  // Reload once it is back, so every field reflects what was actually persisted.
-  window.setTimeout(() => {
-    void waitForDeviceThenReload();
-  }, 1200);
-}
-
-async function waitForDeviceThenReload(): Promise<void> {
-  for (let attempt = 0; attempt < 40; attempt++) {
-    try {
-      const response = await fetch('/api/status', { cache: 'no-store' });
-      if (response.ok) {
-        window.location.reload();
-        return;
-      }
-    } catch {
-      // Still down; keep waiting.
-    }
-    await new Promise((resolve) => window.setTimeout(resolve, 500));
-  }
   if (statusLine) {
-    statusLine.textContent = 'Device did not come back — check that the server is running.';
-    statusLine.classList.add('error');
+    statusLine.textContent = 'Saved — device restarting to apply settings…';
+    statusLine.classList.remove('error');
   }
+  showRestarting();
 }
 
 function reportError(error: unknown): void {

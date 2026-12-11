@@ -60,13 +60,6 @@ The reference board's password was pasted into a chat on 2026-09-30, and the `1.
 
 ## Known gaps
 
-### The admin panel does not block while the box restarts after a save
-
-Every config save restarts the daemon. `noteRestarting()` in `public/admin/main.ts` changes the
-status line and `waitForDeviceThenReload()` polls `/api/status` every 500 ms (40 tries), but the
-page stays live meanwhile, so a parent can keep editing a panel whose server is gone. Wanted: an
-overlay that blocks the page from the save until the poll succeeds, and says so if it never does.
-
 ### Read-only mode: invisible at night, and a long tap on a blinking button gets the "oops"
 
 - **No feedback during quiet hours.** The refusal is the "oops", which silent mode suppresses, so

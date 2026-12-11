@@ -286,6 +286,9 @@ contact picker with no account behind it is a form that silently cannot work.
 - **Linked** — Contacts, Sending (read-only mode), Quiet hours, WhatsApp, Wi-Fi, then Advanced
   (Audio, Button timings, Device health, Factory reset). *Read receipts* is a setting for a live
   account, so it appears only once the state is `connected`.
+- **Contacts ends with a link to the site's portrait page** (`/portrait-print/` on the bloopbox
+  site), which frames a photo of each contact to print for the box. It opens in a new tab and runs
+  in the parent's browser; the panel sends it nothing.
 - **Activity sits above everything, in both layouts.** It is the only card that reports rather
   than asks — see below.
 - **On the first link of a page's life the panel reloads itself**, because Contacts and its group

@@ -45,6 +45,10 @@
   display: none;
 }
 
+.portrait-link {
+  margin-top: var(--space-5);
+}
+
 .pairing h3 {
   margin: var(--space-5) 0 var(--space-1);
   font-size: var(--text-base);

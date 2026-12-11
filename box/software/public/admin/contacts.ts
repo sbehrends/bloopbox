@@ -27,6 +27,12 @@ export const BUTTON_LABELS: Record<ButtonKey, string> = {
   button3: 'Button 3 (right)',
 };
 
+/**
+ * The site's portrait page: frames a photo of each contact to print for the box. It runs in the
+ * browser and nothing is uploaded, so linking out from the device's own panel sends no data.
+ */
+export const PORTRAIT_PRINT_URL = 'https://bloopbox.vercel.app/portrait-print/';
+
 /** Stored on an empty button, where the schema still wants a name. Matches config.default.json. */
 const EMPTY_NAMES: Record<ButtonKey, string> = {
   button1: 'Button 1',
@@ -264,6 +270,18 @@ export function renderContacts(
       return onSave({ contacts: current() });
     }),
   );
+
+  // A child knows Grandma before they know yellow, so the colours are worth a face each.
+  const portraits = element('p', 'field-hint portrait-link');
+  const link = element('a', undefined, 'Print a photo of each contact');
+  link.href = PORTRAIT_PRINT_URL;
+  link.target = '_blank';
+  link.rel = 'noopener noreferrer';
+  portraits.append(
+    link,
+    ' to put beside the buttons. It frames them true to size in your browser; nothing is uploaded.',
+  );
+  section.append(portraits);
 
   return section;
 }

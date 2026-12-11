@@ -2,7 +2,7 @@ import { mkdtemp, readdir, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import pino from 'pino';
-import { WAMessageStubType, type WAMessage, type WAMessageUpdate } from 'baileys';
+import { proto, WAMessageStubType, type WAMessage, type WAMessageUpdate } from 'baileys';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { SEND_TIMEOUT_MS } from '../server/bridgeLink.ts';
 import {
@@ -79,7 +79,12 @@ describe('revokedMessageId', () => {
   });
 
   it('ignores every other kind of update', () => {
-    expect(revokedMessageId({ key: { id: 'X1' }, update: { status: 3 } })).toBeNull();
+    expect(
+      revokedMessageId({
+        key: { id: 'X1' },
+        update: { status: proto.WebMessageInfo.Status.DELIVERY_ACK },
+      }),
+    ).toBeNull();
     expect(
       revokedMessageId({
         key: { id: 'X1' },
@@ -224,7 +229,10 @@ describe('WhatsAppClient inbound', () => {
         },
         update: { message: null, messageStubType: WAMessageStubType.REVOKE },
       },
-      { key: { remoteJid: '120363000000000000@g.us', id: 'READ01' }, update: { status: 4 } },
+      {
+        key: { remoteJid: '120363000000000000@g.us', id: 'READ01' },
+        update: { status: proto.WebMessageInfo.Status.READ },
+      },
     ]);
 
     await waitFor(() => revocations.length === 1, 'the revoke to be emitted');

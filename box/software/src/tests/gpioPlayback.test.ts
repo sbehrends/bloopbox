@@ -176,6 +176,18 @@ describe('play', () => {
   });
 });
 
+/** Makes the next decode wait until the returned function is called. */
+function holdNextDecode(): { started: () => boolean; finish: () => void } {
+  let finish: (() => void) | undefined;
+  decoded.mockImplementationOnce(async (_input, output) => {
+    await writeFile(output, '');
+    await new Promise<void>((resolve) => {
+      finish = resolve;
+    });
+  });
+  return { started: () => finish !== undefined, finish: () => finish?.() };
+}
+
 describe('prepare [D-10]', () => {
   it('decodes on arrival, so the tap that plays the note only has to spawn aplay', async () => {
     const note = join(directory, 'wa-0-MNO345.ogg');
@@ -269,18 +281,6 @@ describe('prepare [D-10]', () => {
     expect(peak).toBe(1);
     expect(decoded).toHaveBeenCalledTimes(3);
   });
-
-  /** Makes the next decode wait until the returned function is called. */
-  function holdNextDecode(): { started: () => boolean; finish: () => void } {
-    let finish: (() => void) | undefined;
-    decoded.mockImplementationOnce(async (_input, output) => {
-      await writeFile(output, '');
-      await new Promise<void>((resolve) => {
-        finish = resolve;
-      });
-    });
-    return { started: () => finish !== undefined, finish: () => finish?.() };
-  }
 
   describe('one decode per note at a time', () => {
     /*

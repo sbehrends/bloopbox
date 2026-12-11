@@ -307,44 +307,45 @@ describe('the scan list, which is gated differently', () => {
   });
 });
 
+function rig(): {
+  auth: AdminAuthenticator;
+  clock: { now: number };
+  calls: { count: number };
+  hold: () => void;
+  release: () => void;
+} {
+  const clock = { now: 1_000_000 };
+  const calls = { count: 0 };
+  let gate: Promise<void> = Promise.resolve();
+  const opener: { open?: () => void } = {};
+  const auth = new AdminAuthenticator({
+    now: () => clock.now,
+    verify: async (password) => {
+      calls.count += 1;
+      await gate;
+      return password === PASSWORD;
+    },
+  });
+  return {
+    auth,
+    clock,
+    calls,
+    hold: () => {
+      gate = new Promise((resolveGate) => {
+        opener.open = resolveGate;
+      });
+    },
+    release: () => {
+      opener.open?.();
+    },
+  };
+}
+
 describe('the verification cache and the failure budget', () => {
   /**
    * A clock the test moves, and a verify that counts calls instead of paying bcrypt. `hold`
    * parks every verification until `release`, so a test can have several in flight at once.
    */
-  function rig(): {
-    auth: AdminAuthenticator;
-    clock: { now: number };
-    calls: { count: number };
-    hold: () => void;
-    release: () => void;
-  } {
-    const clock = { now: 1_000_000 };
-    const calls = { count: 0 };
-    let gate: Promise<void> = Promise.resolve();
-    const opener: { open?: () => void } = {};
-    const auth = new AdminAuthenticator({
-      now: () => clock.now,
-      verify: async (password) => {
-        calls.count += 1;
-        await gate;
-        return password === PASSWORD;
-      },
-    });
-    return {
-      auth,
-      clock,
-      calls,
-      hold: () => {
-        gate = new Promise((resolveGate) => {
-          opener.open = resolveGate;
-        });
-      },
-      release: () => {
-        opener.open?.();
-      },
-    };
-  }
 
   it('runs bcrypt once for a header, until the TTL runs out', async () => {
     const { auth, clock, calls } = rig();

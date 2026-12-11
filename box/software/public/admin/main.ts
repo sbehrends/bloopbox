@@ -1428,6 +1428,24 @@ function renderHealth(): HTMLElement {
   return section;
 }
 
+/** Asks the root agent to reboot or power off; a dropped connection is what success looks like. */
+async function requestPower(action: 'reboot' | 'poweroff'): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch('/api/system/power', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action }),
+    });
+  } catch {
+    // The connection dropping is what success looks like from here, so this is not an error.
+    return;
+  }
+  if (response.ok) return;
+  const detail: unknown = await response.json().catch(() => null);
+  throw new Error(describeApiError(detail) ?? 'the box would not accept that');
+}
+
 /**
  * Reboot and shut down.
  *
@@ -1452,31 +1470,13 @@ function renderPower(): HTMLElement {
     ),
   );
 
-  const power = (action: 'reboot' | 'poweroff'): Promise<void> =>
-    (async (): Promise<void> => {
-      let response: Response;
-      try {
-        response = await fetch('/api/system/power', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ action }),
-        });
-      } catch {
-        // The connection dropping is what success looks like from here, so this is not an error.
-        return;
-      }
-      if (response.ok) return;
-      const detail: unknown = await response.json().catch(() => null);
-      throw new Error(describeApiError(detail) ?? 'the box would not accept that');
-    })();
-
   block.append(
     dangerConfirm({
       label: 'Restart the box',
       question: 'Restart now? It will be back in about a minute.',
       confirmLabel: 'Restart',
       busyLabel: 'Restarting…',
-      run: () => power('reboot'),
+      run: () => requestPower('reboot'),
     }),
     dangerConfirm({
       label: 'Shut the box down',
@@ -1484,7 +1484,7 @@ function renderPower(): HTMLElement {
         'Shut down now? It can only be turned back on by unplugging it and plugging it in again.',
       confirmLabel: 'Shut down',
       busyLabel: 'Shutting down…',
-      run: () => power('poweroff'),
+      run: () => requestPower('poweroff'),
       terminal: () => [
         element('p', undefined, 'Shutting down.'),
         element(
@@ -1887,8 +1887,6 @@ async function main(): Promise<void> {
     );
   }
 
-  const onSave: SaveFn = (patch) => putConfig(patch);
-
   /*
    * Fetched before the page is laid out, not after: the card is the first thing on it, and
    * appending it late would push everything else down under a parent's cursor. Null whenever
@@ -1903,7 +1901,7 @@ async function main(): Promise<void> {
   const whatsappNeedsAttention =
     whatsappState === null || WHATSAPP_NEEDS_ATTENTION.has(whatsappState);
 
-  const whatsappSection = status ? renderWhatsApp(status, config, onSave) : null;
+  const whatsappSection = status ? renderWhatsApp(status, config, putConfig) : null;
 
   // Above everything, in both layouts. It reports rather than asks, which is why it goes first.
   if (stats) sections.append(renderStats(stats));
@@ -1916,24 +1914,24 @@ async function main(): Promise<void> {
     if (whatsappSection) sections.append(whatsappSection);
     sections.append(
       sectionDivider('Advanced'),
-      renderAudio(config, onSave),
-      renderButtonTimings(config, onSave),
+      renderAudio(config, putConfig),
+      renderButtonTimings(config, putConfig),
       renderHealth(),
       renderFactoryReset(),
     );
   } else if (config) {
     const groups = await fetchGroups();
     sections.append(
-      renderContacts(config.contacts, groups, onSave, saveButton),
-      renderSending(config, onSave),
-      renderQuietHours(config, onSave),
+      renderContacts(config.contacts, groups, putConfig, saveButton),
+      renderSending(config, putConfig),
+      renderQuietHours(config, putConfig),
     );
     if (whatsappSection) sections.append(whatsappSection);
     sections.append(
-      renderWifi(config, onSave),
+      renderWifi(config, putConfig),
       sectionDivider('Advanced'),
-      renderAudio(config, onSave),
-      renderButtonTimings(config, onSave),
+      renderAudio(config, putConfig),
+      renderButtonTimings(config, putConfig),
       renderHealth(),
       renderFactoryReset(),
     );

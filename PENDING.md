@@ -374,6 +374,10 @@ Not work, but things that could bite.
   builds or put it behind `requireAdmin` if it ever matters.
 - **The site's entrance animations are engine-gated**: Firefox gets none, by design
   (`animation-timeline: view()` inside `@supports`).
+- **oxlint is held at 1.76.** 1.97 adds 16 errors to the gate (14 `unicorn/consistent-function-scoping`
+  across `hardware-server.ts`, `public/admin/main.ts` and the tests; 2
+  `typescript/no-unsafe-enum-assignment` in `whatsappInbound.test.ts`). Bump it in its own change,
+  fixing or deliberately configuring those rules. Found in the 2026-12 dependency refresh.
 - **oxlint's `--rules` prints nothing** in 1.76; valid rule names are in
   `node_modules/oxlint/configuration_schema.json`, and an unknown name is a hard config error.
 - **opengpio 2.0.2 transposes `bias` and `debounce`.** Worked around by passing no options; revisit

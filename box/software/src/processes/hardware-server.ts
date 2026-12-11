@@ -43,6 +43,7 @@ import {
 import { StatsStore } from '../stats/statsStore.ts';
 import { requestPowerAction, type PowerAction } from '../system/power.ts';
 import { readSshAccess } from '../system/sshAccess.ts';
+import { INSTALL_ROOT, readBuildInfo } from '../system/buildInfo.ts';
 import { CpuUsageTracker, readSystemInfo, type StorageTarget } from '../system/systemInfo.ts';
 import { portalRedirectTarget, shouldRedirectToPortal } from '../server/captivePortal.ts';
 import { registerBridgeNamespace, type BridgeLink } from '../server/bridgeLink.ts';
@@ -416,6 +417,7 @@ async function main(): Promise<void> {
       await stats.reset();
     },
     systemInfo: async () => readSystemInfo({ cpu: cpuUsage, storage: STORAGE_TARGETS }),
+    build: readBuildInfo(INSTALL_ROOT),
     requestPower: async (action: PowerAction) => {
       /*
        * Flushed before the machine is asked to go away, not after: the store coalesces writes

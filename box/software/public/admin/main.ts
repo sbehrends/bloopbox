@@ -17,6 +17,7 @@ import {
   type ContactView,
   type GroupOption,
 } from './contacts.ts';
+import { renderBuildFooter } from './buildFooter.ts';
 import { showRestarting } from './restartOverlay.ts';
 import { describeRecentEvent, readRecentEvents, type RecentEventView } from './recentEvents.ts';
 import type { ServerToSimulatorEvents, SimulatorToServerEvents } from '../../src/ipc/events.ts';
@@ -1838,6 +1839,8 @@ function describeStatus(status: StatusView): string {
 
 async function main(): Promise<void> {
   if (!sections) return;
+  const footer = document.querySelector<HTMLElement>('#build');
+  if (footer) void renderBuildFooter(footer);
 
   let status: StatusView | null = null;
   try {

@@ -332,7 +332,7 @@ button.danger:active:not(:disabled) {
   }
 }
 
-/* ---- help links ---- */
+/* ---- help links and the release footer ---- */
 
 .page-links {
   display: flex;
@@ -340,4 +340,14 @@ button.danger:active:not(:disabled) {
   gap: var(--space-4);
   margin: var(--space-2) 0 0;
   font-size: var(--text-sm);
+}
+
+/* What a parent reads out when asking for help: quiet, but selectable and never truncated. */
+.page-foot {
+  margin: var(--space-8) 0 var(--space-4);
+  color: var(--muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  overflow-wrap: anywhere;
+  text-align: center;
 }

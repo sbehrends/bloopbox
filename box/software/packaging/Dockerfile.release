@@ -96,12 +96,17 @@ RUN name="bloopbox-${APP_VERSION}-linux-${TARGETARCH:-arm64}" \
  && cp -r deploy/. "${root}/" \
  && cp "$(command -v node)" "${root}/node/bin/node" \
  && "${root}/node/bin/node" --version \
+ && build_md5="$(cd "${root}" \
+      && find dist package-lock.json -type f -print0 | LC_ALL=C sort -z | xargs -0 md5sum \
+      | md5sum | cut -d' ' -f1)" \
+ && [ "${#build_md5}" -eq 32 ] \
  && printf '%s\n' \
       "# Written by packaging/Dockerfile.release. Sourced by install.sh and doctor.sh," \
       "# so every value stays quoted — TARGET_OS contains spaces and parentheses." \
       "APP_VERSION='${APP_VERSION}'" \
       "GIT_SHA='${GIT_SHA}'" \
       "BUILD_DATE='${BUILD_DATE}'" \
+      "BUILD_MD5='${build_md5}'" \
       "NODE_VERSION='$(node --version)'" \
       "NODE_IMAGE='${NODE_IMAGE}'" \
       "TARGET_ARCH='${TARGETARCH:-arm64}'" \

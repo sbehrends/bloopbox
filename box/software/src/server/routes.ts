@@ -21,6 +21,7 @@ import type { NetState } from '../net/netState.ts';
 import { isPowerAction, type PowerAction } from '../system/power.ts';
 import type { RecentEvent } from '../system/recentEvents.ts';
 import type { SshAccess } from '../system/sshAccess.ts';
+import type { BuildInfo } from '../system/buildInfo.ts';
 import type { SystemInfo } from '../system/systemInfo.ts';
 import type { StatsSnapshot } from '../stats/statsStore.ts';
 import { hashAdminPassword, requireAdmin } from './auth.ts';
@@ -85,6 +86,8 @@ export type RoutesContext = {
   readonly resetStats: () => Promise<void>;
   /** One reading of temperature, uptime, load, memory and card space. */
   readonly systemInfo: () => Promise<SystemInfo>;
+  /** Which release is installed: version, commit, build date and the app's fingerprint. */
+  readonly build: BuildInfo;
   /**
    * Asks the root agent to reboot or power the box off. Resolves false where there is no agent
    * to ask — a development machine — which the panel reports rather than treating as an error.
@@ -548,6 +551,14 @@ export function createApiRouter(context: RoutesContext): Router {
   });
 
   /* ---- device health ---- */
+
+  /**
+   * Which release this is, for the panel's footer. Gated with the rest: a version number tells
+   * a stranger on the LAN which advisories apply.
+   */
+  router.get('/build', admin, (_req, res) => {
+    res.json(context.build);
+  });
 
   /**
    * What the box can say about its own hardware.

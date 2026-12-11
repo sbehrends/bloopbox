@@ -32,6 +32,19 @@
   color: var(--text);
 }
 
+/* The button's name on the left, Clear on the right: removing a contact is an aside to the row,
+   not a control with the weight of Save. */
+.contact-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.contact-note:empty {
+  display: none;
+}
+
 .pairing h3 {
   margin: var(--space-5) 0 var(--space-1);
   font-size: var(--text-base);

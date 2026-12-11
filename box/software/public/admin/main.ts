@@ -1091,14 +1091,10 @@ function renderStats(initial: StatsView): HTMLElement {
         `var(${CHANNEL_TOKENS[contact.index] ?? '--border-strong'})`,
       );
 
-      const heading = contact.name.trim().length > 0 ? contact.name : 'Not assigned';
-      row.append(
-        element(
-          'h3',
-          undefined,
-          `${BUTTON_LABELS[contact.key]} — ${heading}${contact.enabled ? '' : ' (off)'}`,
-        ),
-      );
+      // A button with no contact has only the placeholder name, which is not worth showing.
+      const heading =
+        contact.enabled && contact.name.trim().length > 0 ? contact.name : 'Not assigned';
+      row.append(element('h3', undefined, `${BUTTON_LABELS[contact.key]} — ${heading}`));
 
       const grid = element('div', 'stats-grid');
       grid.append(

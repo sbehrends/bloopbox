@@ -1,4 +1,4 @@
-import { card, checkbox, checkboxField, element, field, textInput } from '../shared/dom.ts';
+import { card, element, field, textInput } from '../shared/dom.ts';
 import { CHANNEL_TOKENS } from '../shared/theme.ts';
 // The same rules the device validates against, rather than a second copy that can disagree.
 import { duplicateTargets, parseTarget } from '../../src/config/schema.ts';
@@ -8,6 +8,10 @@ import { duplicateTargets, parseTarget } from '../../src/config/schema.ts';
  *
  * Its own module so the panel's entry stays under its line cap. It knows nothing about the API:
  * the caller hands it the config, the group list and the save path.
+ *
+ * A button works exactly when it has a contact. There is no separate on/off switch: `enabled` is
+ * still stored, so an older release can read the file, but the panel derives it from the target
+ * and Clear is how a button is turned off.
  */
 
 export type ButtonKey = 'button1' | 'button2' | 'button3';
@@ -23,13 +27,70 @@ export const BUTTON_LABELS: Record<ButtonKey, string> = {
   button3: 'Button 3 (right)',
 };
 
+/** Stored on an empty button, where the schema still wants a name. Matches config.default.json. */
+const EMPTY_NAMES: Record<ButtonKey, string> = {
+  button1: 'Button 1',
+  button2: 'Button 2',
+  button3: 'Button 3',
+};
+
 type ContactRow = {
   readonly name: HTMLInputElement;
   readonly target: HTMLInputElement;
-  readonly enabled: HTMLInputElement;
+  /** The JID the target resolves to, or nothing. */
   readonly resolved: HTMLElement;
+  /** What is wrong with the row, or what an empty one means. */
+  readonly note: HTMLElement;
   readonly picker: HTMLSelectElement | null;
+  readonly clear: HTMLButtonElement;
+  /** Switched off by a release that still had the switch; see `noteFor`. */
+  readonly wasOff: boolean;
 };
+
+type RowState = { readonly message: string; readonly bad: boolean };
+
+/** Read from the inputs, not the config: the same shape the save sends and the checks judge. */
+function readRow(key: ButtonKey, row: ContactRow | undefined): ContactView {
+  const name = row?.name.value.trim() ?? '';
+  const target = row?.target.value.trim() ?? '';
+  return {
+    name: target.length === 0 && name.length === 0 ? EMPTY_NAMES[key] : name,
+    target,
+    enabled: target.length > 0,
+  };
+}
+
+function noteFor(
+  view: ContactView,
+  rawName: string,
+  wasOff: boolean,
+  firstHolder: ButtonKey | undefined,
+): RowState {
+  if (view.target.length === 0) {
+    return { message: 'No contact — this button does nothing until you add one.', bad: false };
+  }
+  if (parseTarget(view.target) === null) {
+    return { message: 'Not a usable target — a phone number needs its country code.', bad: true };
+  }
+  if (firstHolder !== undefined) {
+    return {
+      message: `Already on ${BUTTON_LABELS[firstHolder]}. One button, one contact or group.`,
+      bad: true,
+    };
+  }
+  if (rawName.length === 0) return { message: 'Give this contact a name.', bad: true };
+  /*
+   * A contact an older release had switched off. There is no "off" any more, so saving turns it
+   * back on: said here, beside the row, so it is never a surprise.
+   */
+  if (wasOff) {
+    return {
+      message: 'This button was switched off. Saving switches it on — use Clear to leave it empty.',
+      bad: false,
+    };
+  }
+  return { message: '', bad: false };
+}
 
 export function renderContacts(
   contacts: Readonly<Record<ButtonKey, ContactView>>,
@@ -49,17 +110,11 @@ export function renderContacts(
     ),
   );
 
-  const current = (): Record<ButtonKey, ContactView> => {
-    const view = (key: ButtonKey): ContactView => {
-      const row = rows.get(key);
-      return {
-        name: row?.name.value.trim() ?? '',
-        target: row?.target.value.trim() ?? '',
-        enabled: row?.enabled.checked ?? false,
-      };
-    };
-    return { button1: view('button1'), button2: view('button2'), button3: view('button3') };
-  };
+  const current = (): Record<ButtonKey, ContactView> => ({
+    button1: readRow('button1', rows.get('button1')),
+    button2: readRow('button2', rows.get('button2')),
+    button3: readRow('button3', rows.get('button3')),
+  });
 
   /**
    * Re-judges every row against the others.
@@ -72,36 +127,28 @@ export function renderContacts(
     const duplicates = duplicateTargets(values);
     let valid = true;
     for (const [key, row] of rows) {
-      const raw = values[key].target;
-      const parsed = raw.length === 0 ? null : parseTarget(raw);
-      const firstHolder = duplicates.get(key);
-      let message = '';
-      let bad = false;
-      if (raw.length > 0 && parsed === null) {
-        message = 'Not a usable target — a phone number needs its country code.';
-        bad = true;
-      } else if (firstHolder !== undefined) {
-        message = `Already on ${BUTTON_LABELS[firstHolder]}. One button, one contact or group.`;
-        bad = true;
-      } else if (parsed) {
-        /*
-         * The resolved JID, shown as it is typed. A phone number is unverifiable by eye — every
-         * wrong one looks exactly like a right one, and the device has no screen to report the
-         * mistake on later.
-         */
-        message = `${parsed.kind === 'group' ? 'Group' : 'Sends to'} ${parsed.jid}`;
-      }
-      row.resolved.textContent = message;
-      row.resolved.classList.toggle('is-bad', bad);
-      if (bad) valid = false;
+      const view = values[key];
+      const parsed = parseTarget(view.target);
+      /*
+       * The resolved JID, shown as it is typed. A phone number is unverifiable by eye — every
+       * wrong one looks exactly like a right one, and the device has no screen to report the
+       * mistake on later.
+       */
+      row.resolved.textContent = parsed
+        ? `${parsed.kind === 'group' ? 'Group' : 'Sends to'} ${parsed.jid}`
+        : '';
+      const state = noteFor(view, row.name.value.trim(), row.wasOff, duplicates.get(key));
+      row.note.textContent = state.message;
+      row.note.classList.toggle('is-bad', state.bad);
+      if (state.bad) valid = false;
+      row.clear.disabled = view.target.length === 0 && row.name.value.trim().length === 0;
 
       // A group already on another button cannot be picked again.
       if (row.picker) {
         for (const option of row.picker.options) {
           if (option.value.length === 0) continue;
           const holder = BUTTON_KEYS.find(
-            (other) =>
-              other !== key && values[other].enabled && values[other].target === option.value,
+            (other) => other !== key && values[other].target === option.value,
           );
           option.disabled = holder !== undefined;
           const subject =
@@ -110,6 +157,7 @@ export function renderContacts(
             ? `${subject} — already on ${BUTTON_LABELS[holder]}`
             : subject;
         }
+        row.picker.value = groups.some((group) => group.id === view.target) ? view.target : '';
       }
     }
     return valid;
@@ -117,20 +165,27 @@ export function renderContacts(
 
   for (const [index, key] of BUTTON_KEYS.entries()) {
     const contact = contacts[key];
+    const assigned = contact.target.length > 0;
     const row = element('div', 'contact');
     // The buttons are colour-coded on the enclosure (PRODUCT.md §1); the row wears the same colour
     // so a parent matches the form to the thing in front of the child without reading it.
     row.style.setProperty('--channel', `var(${CHANNEL_TOKENS[index] ?? '--border-strong'})`);
-    row.append(element('h3', undefined, BUTTON_LABELS[key]));
 
-    const name = textInput(contact.name, { maxLength: 24 });
+    // An empty button's stored name is a placeholder, not something the parent wrote.
+    const name = textInput(assigned ? contact.name : '', {
+      maxLength: 24,
+      placeholder: 'e.g. Grandma',
+    });
     const target = textInput(contact.target, { placeholder: '15551234567' });
-    const enabled = checkbox(contact.enabled);
     const resolved = element('p', 'target-resolved');
-    target.addEventListener('input', refresh);
-    enabled.addEventListener('change', refresh);
+    const note = element('p', 'field-hint contact-note');
+    const clear = element('button', 'link-button', 'Clear');
+    clear.type = 'button';
 
+    const head = element('div', 'contact-head');
+    head.append(element('h3', undefined, BUTTON_LABELS[key]), clear);
     row.append(
+      head,
       field('Name', name),
       field(
         'Phone number or group',
@@ -167,9 +222,27 @@ export function renderContacts(
       row.append(field('Or choose a group', select));
       picker = select;
     }
+    row.append(note);
 
-    row.append(checkboxField('Enabled', enabled));
-    rows.set(key, { name, target, enabled, resolved, picker });
+    // Empties the row; the save that follows is what switches the button off.
+    clear.addEventListener('click', () => {
+      name.value = '';
+      target.value = '';
+      refresh();
+      target.focus();
+    });
+    name.addEventListener('input', refresh);
+    target.addEventListener('input', refresh);
+
+    rows.set(key, {
+      name,
+      target,
+      resolved,
+      note,
+      picker,
+      clear,
+      wasOff: assigned && !contact.enabled,
+    });
     section.append(row);
   }
   refresh();

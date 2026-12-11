@@ -171,7 +171,7 @@ The details, all of which are the difference between a rule and an annoyance:
 
 ### A button with no contact
 
-A button with no contact assigned (or a disabled one) takes no message, and says so the way
+A button with no contact assigned takes no message, and says so the way
 read-only does: a hold is refused with the "oops" at the moment the bip would have played, and
 **the microphone never opens**, so a child's voice is never captured for a message that could not be
 sent. A quick tap answers "oops" as any empty button does, and notes still waiting on it — assigned
@@ -440,6 +440,13 @@ the shipped defaults, except `system`, `wifi` and `contacts`, which show a confi
 normalisation; `+`, `00`, spaces and dashes are accepted and stripped) or a **group JID** ending in
 `@g.us`. A number left with a national trunk prefix and no country code is **rejected**, not guessed
 at. The field was called `phone` in earlier versions and is migrated automatically.
+
+`contacts.*.enabled` is **derived, not chosen**: a button works exactly when it has a contact. The
+admin panel has no on/off switch; it writes `enabled` from the target, and each button's **Clear**
+empties the row, which turns the button off at the next save. The field stays in the file so an
+older release can still read it. A contact an older release had switched off stays off
+until the parent saves the Contacts card again, and the panel says so beside that row rather than
+switching it back on unannounced.
 
 Cross-field rules, enforced against the **merged** config on every save:
 

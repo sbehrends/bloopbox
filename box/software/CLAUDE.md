@@ -48,7 +48,8 @@ Linting is `oxlint` + `oxlint-tsgolint`, type-aware via `options.typeAware` in `
 
 - oxlint does **not** implement every typescript-eslint rule, and an unknown rule name is a hard
   config parse error. Valid names are in `node_modules/oxlint/configuration_schema.json`
-  (`definitions.DummyRuleMap`); `oxlint --rules` prints nothing in 1.76.
+  (`definitions.DummyRuleMap`); `oxlint --rules` lists every rule and whether it is enabled (it
+  printed nothing in 1.76).
 - `pedantic` is **off** on purpose (it fired constantly and trained us to ignore the output). Enable
   curated type-aware rules explicitly instead.
 - `switch-exhaustiveness-check`: handle `undefined` as a `case`, not inside `default`.

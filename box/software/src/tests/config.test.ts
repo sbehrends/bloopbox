@@ -13,6 +13,7 @@ import {
   buttonKeyToIndex,
   configSchema,
   DEFAULT_BUTTON_TIMINGS,
+  duplicateTargets,
   enabledContacts,
   parseTarget,
   toJid,
@@ -776,5 +777,71 @@ describe('legacy `phone` field migration', () => {
     };
 
     expect(configSchema.safeParse(legacy).success).toBe(false);
+  });
+});
+
+describe('one button, one contact', () => {
+  it('refuses to save two buttons on the same person, however the number is written', async () => {
+    const config = manager();
+    await config.load();
+    await config.save(await validConfig());
+
+    const attempt = config.update({
+      contacts: { button3: { name: 'Mom again', target: '+1 555-123-4567', enabled: true } },
+    });
+
+    await expect(attempt).rejects.toThrow(ConfigValidationError);
+    await expect(attempt).rejects.toMatchObject({
+      issues: [{ path: 'contacts.button3.target', message: expect.stringContaining('button1') }],
+    });
+    // Nothing reached the disk: the stored button3 is still the empty one.
+    const stored = configSchema.parse(JSON.parse(await readFile(configPath, 'utf8')) as unknown);
+    expect(stored.contacts.button3.target).toBe('');
+    expect(config.current.contacts.button3.enabled).toBe(false);
+  });
+
+  it('refuses two buttons on the same group', async () => {
+    const config = manager();
+    await config.load();
+    const candidate = await validConfig();
+    const group = '120363000000000000@g.us';
+    candidate.contacts.button1 = { name: 'Family', target: group, enabled: true };
+    candidate.contacts.button2 = { name: 'Family too', target: group, enabled: true };
+
+    await expect(config.save(candidate)).rejects.toThrow(ConfigValidationError);
+  });
+
+  it('ignores a disabled contact, which reaches no one', () => {
+    expect(
+      duplicateTargets({
+        button1: { target: '15551234567', enabled: true },
+        button2: { target: '15551234567', enabled: false },
+        button3: { target: '', enabled: false },
+      }).size,
+    ).toBe(0);
+  });
+
+  it('maps each later duplicate to the first button that has it', () => {
+    const duplicates = duplicateTargets({
+      button1: { target: '15551234567', enabled: true },
+      button2: { target: '0015551234567', enabled: true },
+      button3: { target: '+15551234567', enabled: true },
+    });
+    expect([...duplicates]).toEqual([
+      ['button2', 'button1'],
+      ['button3', 'button1'],
+    ]);
+  });
+
+  it('still loads a file written before the rule existed', async () => {
+    const legacy = await validConfig();
+    legacy.contacts.button2 = { name: 'Mom twice', target: '15551234567', enabled: true };
+    await writeFile(configPath, JSON.stringify(legacy), 'utf8');
+
+    const result = await manager().load();
+
+    // Refusing it would drop the box into onboarding and cost the parent every contact.
+    expect(result.source).toBe('file');
+    expect(result.config.contacts.button2.name).toBe('Mom twice');
   });
 });

@@ -513,3 +513,34 @@ export function enabledContacts(config: DeviceConfig): ResolvedContact[] {
     return [{ key, index: buttonKeyToIndex(key), contact, jid: parsed.jid, kind: parsed.kind }];
   });
 }
+
+/** The two fields of a contact the duplicate rule reads; the panel's rows carry the same pair. */
+export type ContactTargetView = { readonly target: string; readonly enabled: boolean };
+
+/**
+ * Each button whose contact is already on an earlier button, mapped to that earlier button.
+ *
+ * One button, one person or group. Two buttons on one chat leave an arriving note with no single
+ * lamp to light, and a parent who did it meant to pick someone else. Compared on the resolved JID,
+ * so `+1 555…` and `1555…` are the same person. Only enabled contacts count: a disabled one
+ * reaches no one.
+ *
+ * Checked on save, never on load (`ConfigManager`): a file written before this rule existed must
+ * still boot, or a duplicate would cost the parent every contact.
+ */
+export function duplicateTargets(
+  contacts: Readonly<Record<ButtonKey, ContactTargetView>>,
+): Map<ButtonKey, ButtonKey> {
+  const firstByJid = new Map<string, ButtonKey>();
+  const duplicates = new Map<ButtonKey, ButtonKey>();
+  for (const key of BUTTON_KEYS) {
+    const contact = contacts[key];
+    if (!contact.enabled) continue;
+    const jid = parseTarget(contact.target)?.jid;
+    if (jid === undefined) continue;
+    const first = firstByJid.get(jid);
+    if (first === undefined) firstByJid.set(jid, key);
+    else duplicates.set(key, first);
+  }
+  return duplicates;
+}

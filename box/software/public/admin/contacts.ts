@@ -1,7 +1,7 @@
 import { card, checkbox, checkboxField, element, field, textInput } from '../shared/dom.ts';
 import { CHANNEL_TOKENS } from '../shared/theme.ts';
-// The same parser the device validates against, rather than a second one that can disagree.
-import { parseTarget } from '../../src/config/schema.ts';
+// The same rules the device validates against, rather than a second copy that can disagree.
+import { duplicateTargets, parseTarget } from '../../src/config/schema.ts';
 
 /**
  * The Contacts card: which person or group each of the three buttons reaches (PRODUCT.md §3).
@@ -23,6 +23,14 @@ export const BUTTON_LABELS: Record<ButtonKey, string> = {
   button3: 'Button 3 (right)',
 };
 
+type ContactRow = {
+  readonly name: HTMLInputElement;
+  readonly target: HTMLInputElement;
+  readonly enabled: HTMLInputElement;
+  readonly resolved: HTMLElement;
+  readonly picker: HTMLSelectElement | null;
+};
+
 export function renderContacts(
   contacts: Readonly<Record<ButtonKey, ContactView>>,
   groups: readonly GroupOption[],
@@ -30,19 +38,82 @@ export function renderContacts(
   saveButton: (label: string, run: () => Promise<void>) => HTMLButtonElement,
 ): HTMLElement {
   const section = card('Contacts');
-  const inputs = new Map<
-    ButtonKey,
-    { name: HTMLInputElement; target: HTMLInputElement; enabled: HTMLInputElement }
-  >();
+  const rows = new Map<ButtonKey, ContactRow>();
 
   section.append(
     element(
       'p',
       'field-hint',
-      'A button can point at one person or at one group. Only these targets can reach the ' +
-        'device — anything else is dropped.',
+      'Each button points at one person or one group, and no two buttons at the same one. Only ' +
+        'these can reach the device — anything else is dropped.',
     ),
   );
+
+  const current = (): Record<ButtonKey, ContactView> => {
+    const view = (key: ButtonKey): ContactView => {
+      const row = rows.get(key);
+      return {
+        name: row?.name.value.trim() ?? '',
+        target: row?.target.value.trim() ?? '',
+        enabled: row?.enabled.checked ?? false,
+      };
+    };
+    return { button1: view('button1'), button2: view('button2'), button3: view('button3') };
+  };
+
+  /**
+   * Re-judges every row against the others.
+   *
+   * A duplicate is a property of the set, not of one row, so a change to one row can make or clear
+   * the problem on another. Returns whether the form is fit to save.
+   */
+  const refresh = (): boolean => {
+    const values = current();
+    const duplicates = duplicateTargets(values);
+    let valid = true;
+    for (const [key, row] of rows) {
+      const raw = values[key].target;
+      const parsed = raw.length === 0 ? null : parseTarget(raw);
+      const firstHolder = duplicates.get(key);
+      let message = '';
+      let bad = false;
+      if (raw.length > 0 && parsed === null) {
+        message = 'Not a usable target — a phone number needs its country code.';
+        bad = true;
+      } else if (firstHolder !== undefined) {
+        message = `Already on ${BUTTON_LABELS[firstHolder]}. One button, one contact or group.`;
+        bad = true;
+      } else if (parsed) {
+        /*
+         * The resolved JID, shown as it is typed. A phone number is unverifiable by eye — every
+         * wrong one looks exactly like a right one, and the device has no screen to report the
+         * mistake on later.
+         */
+        message = `${parsed.kind === 'group' ? 'Group' : 'Sends to'} ${parsed.jid}`;
+      }
+      row.resolved.textContent = message;
+      row.resolved.classList.toggle('is-bad', bad);
+      if (bad) valid = false;
+
+      // A group already on another button cannot be picked again.
+      if (row.picker) {
+        for (const option of row.picker.options) {
+          if (option.value.length === 0) continue;
+          const holder = BUTTON_KEYS.find(
+            (other) =>
+              other !== key && values[other].enabled && values[other].target === option.value,
+          );
+          option.disabled = holder !== undefined;
+          const subject =
+            groups.find((group) => group.id === option.value)?.subject ?? option.value;
+          option.textContent = holder
+            ? `${subject} — already on ${BUTTON_LABELS[holder]}`
+            : subject;
+        }
+      }
+    }
+    return valid;
+  };
 
   for (const [index, key] of BUTTON_KEYS.entries()) {
     const contact = contacts[key];
@@ -55,32 +126,9 @@ export function renderContacts(
     const name = textInput(contact.name, { maxLength: 24 });
     const target = textInput(contact.target, { placeholder: '15551234567' });
     const enabled = checkbox(contact.enabled);
-
-    /*
-     * The resolved JID, shown as it is typed.
-     *
-     * A phone number is unverifiable by eye — every wrong one looks exactly like a right one,
-     * and the device has no screen to report the mistake on later. Echoing what the number
-     * will actually become is the only feedback available before a child presses the button
-     * and nothing happens.
-     */
     const resolved = element('p', 'target-resolved');
-    const showResolution = (): void => {
-      const raw = target.value.trim();
-      if (raw.length === 0) {
-        resolved.textContent = '';
-        resolved.classList.remove('is-bad');
-        return;
-      }
-      const parsed = parseTarget(raw);
-      resolved.classList.toggle('is-bad', parsed === null);
-      resolved.textContent =
-        parsed === null
-          ? 'Not a usable target — a phone number needs its country code.'
-          : `${parsed.kind === 'group' ? 'Group' : 'Sends to'} ${parsed.jid}`;
-    };
-    target.addEventListener('input', showResolution);
-    showResolution();
+    target.addEventListener('input', refresh);
+    enabled.addEventListener('change', refresh);
 
     row.append(
       field('Name', name),
@@ -94,34 +142,37 @@ export function renderContacts(
     );
 
     // A group JID is opaque, so offer the ones this account is actually in.
+    let picker: HTMLSelectElement | null = null;
     if (groups.length > 0) {
-      const picker = element('select');
+      const select = element('select');
       const blank = element('option');
       blank.value = '';
       blank.textContent = '— pick a group —';
-      picker.append(blank);
+      select.append(blank);
       for (const group of groups) {
         const option = element('option');
         option.value = group.id;
         option.textContent = group.subject;
         if (group.id === contact.target) option.selected = true;
-        picker.append(option);
+        select.append(option);
       }
-      picker.addEventListener('change', () => {
-        if (picker.value.length === 0) return;
-        target.value = picker.value;
-        showResolution();
+      select.addEventListener('change', () => {
+        if (select.value.length === 0) return;
+        target.value = select.value;
         // Adopt the group's name unless the parent has already written one.
-        const chosen = groups.find((group) => group.id === picker.value);
+        const chosen = groups.find((group) => group.id === select.value);
         if (chosen && name.value.trim().length === 0) name.value = chosen.subject.slice(0, 24);
+        refresh();
       });
-      row.append(field('Or choose a group', picker));
+      row.append(field('Or choose a group', select));
+      picker = select;
     }
 
     row.append(checkboxField('Enabled', enabled));
-    inputs.set(key, { name, target, enabled });
+    rows.set(key, { name, target, enabled, resolved, picker });
     section.append(row);
   }
+  refresh();
 
   if (groups.length === 0) {
     section.append(
@@ -135,17 +186,9 @@ export function renderContacts(
 
   section.append(
     saveButton('Save contacts', () => {
-      const patch: Partial<Record<ButtonKey, ContactView>> = {};
-      for (const key of BUTTON_KEYS) {
-        const row = inputs.get(key);
-        if (!row) continue;
-        patch[key] = {
-          name: row.name.value.trim(),
-          target: row.target.value.trim(),
-          enabled: row.enabled.checked,
-        };
-      }
-      return onSave({ contacts: patch });
+      // The device refuses the same things; checking here says which row, before a round trip.
+      if (!refresh()) return Promise.reject(new Error('Fix the contacts marked in red first.'));
+      return onSave({ contacts: current() });
     }),
   );
 

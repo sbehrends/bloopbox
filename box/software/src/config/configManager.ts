@@ -4,6 +4,7 @@ import { dirname, resolve } from 'node:path';
 import { SerialQueue, writeFileAtomic } from './atomicWrite.ts';
 import {
   configSchema,
+  duplicateTargets,
   type ButtonTimings,
   type ContactConfig,
   type DeviceConfig,
@@ -154,6 +155,16 @@ export class ConfigManager {
     const parsed = configSchema.safeParse(candidate);
     if (!parsed.success) {
       throw new ConfigValidationError(parsed.error);
+    }
+    // Here and not in the schema, so a file that already breaks it still loads; see the helper.
+    const duplicates = [...duplicateTargets(parsed.data.contacts)];
+    if (duplicates.length > 0) {
+      throw new ConfigValidationError({
+        issues: duplicates.map(([key, first]) => ({
+          path: ['contacts', key, 'target'],
+          message: `already assigned to ${first}; one button, one contact or group`,
+        })),
+      });
     }
 
     await writeFileAtomic(this.#configPath, `${JSON.stringify(parsed.data, null, 2)}\n`);

@@ -447,6 +447,9 @@ Cross-field rules, enforced against the **merged** config on every save:
   tap window itself is wider than this rule implies: it runs to `recordThresholdMs + minRecordingMs`
   (§1, sending, step 6)
 - an enabled contact must have a target
+- no two buttons on the same person or group — compared on the resolved JID, so `+49 151…` and
+  `0049151…` are the same person. Checked when a config is saved, not when one is loaded, so a
+  file that predates the rule still boots
 
 Anything added after devices already had a `config.json` defaults itself, so a file written before
 it still parses rather than failing validation, falling back to defaults and wiping the parent's

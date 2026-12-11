@@ -556,6 +556,11 @@ partial throughout, `mergeConfig` merges field by field, and the cross-field rul
 threshold, an enabled contact has a target) are enforced by `ConfigManager.save()` against the
 **merged** config.
 
+One rule is checked **on save only, never on load**: no two enabled buttons may resolve to the same
+JID (`duplicateTargets()` in `schema.ts`). Putting it in the schema would make a `config.json`
+written before the rule existed fail validation at boot, and an invalid file falls back to the
+defaults — costing the parent every contact over a duplicate the box had been running with.
+
 That last part is load-bearing: a patch raising `debounceMs` does not carry `recordThresholdMs`,
 so the rule can only be checked after merging. Sections with a refinement are written as a plain
 `…Shape` object plus a refined `…Schema`, because `.partial()` exists only on a `ZodObject`.

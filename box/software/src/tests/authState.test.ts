@@ -34,6 +34,7 @@ describe('useDurableAuthState', () => {
   });
 
   it('reads the files Baileys’ own store wrote, so a paired box stays paired', async () => {
+    // oxlint-disable-next-line typescript/no-deprecated -- the files it writes are the on-card format this store must keep reading
     const baileys = await useMultiFileAuthState(directory);
     await baileys.saveCreds();
     await baileys.state.keys.set({

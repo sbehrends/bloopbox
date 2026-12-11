@@ -351,8 +351,20 @@ Not work, but things that could bite.
   counted toward `minRecordingMs`. If the tail annoys, trim at encode time.
 - **A default that moves is not a migration.** `mergeConfig` keeps what `/data/config.json` holds,
   so a changed default reaches only freshly set-up boxes.
-- **Baileys is pinned to a release candidate** (`7.0.0-rc14`), an unofficial WhatsApp surface that
-  can break from WhatsApp's side at any time; `legacy` (6.7.24) is the fallback.
+- **Baileys (`7.1.0`) is an unofficial WhatsApp surface** that can break from WhatsApp's side at any
+  time; `legacy` (6.7.24) is the fallback. Upstream now ships near-daily releases and moves
+  protocol data into `protococktail` (a caret range, so it can change under an unchanged pin on any
+  fresh `npm install`). 7.1.0 adds two things worth adopting deliberately, not in passing:
+  `autoConnect: false` with Baileys' own reconnect, and `useSqliteAuthState` (our file store is
+  still atomic and still read by the gate's compatibility test).
+- **WhatsApp answered every connect with 405 for 28 minutes** on the reference board
+  (2026-12-06, 17:21–18:49, on rc14), then accepted one with no change on the box. The lamps
+  alternated between Connecting and the WhatsApp error throughout. The likely cause is the
+  announced WhatsApp Web version expiring: `fetchLatestBaileysVersion` falls back to the bundled
+  version on a timeout. That is not proven. Logging which version each attempt announced would
+  settle it next time.
+- **The `ws` override in `package.json`** exists only because `engine.io-client` pins `~8.21`,
+  below the pong-flood fix. Drop it once socket.io allows 8.23.
 - **A group target trusts every member of that group.** Adding someone to the group gives them a
   channel to the child without touching the device. The extension, if needed, is a per-group
   participant allowlist.

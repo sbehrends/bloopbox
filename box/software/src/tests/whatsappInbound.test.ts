@@ -65,7 +65,7 @@ describe('voiceNoteContent', () => {
   });
 });
 
-/** The shape Baileys 7.0.0-rc14 emits for a REVOKE protocol message (`process-message.js`). */
+/** The shape Baileys 7.1.0 emits for a REVOKE protocol message (`process-message.js`). */
 function revoke(id: string): WAMessageUpdate {
   return {
     key: { remoteJid: '15551234567@s.whatsapp.net', fromMe: false, id },

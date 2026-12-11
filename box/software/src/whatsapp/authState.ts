@@ -12,10 +12,12 @@ import { writeFileAtomic } from '../config/atomicWrite.ts';
 /**
  * Baileys' `useMultiFileAuthState`, with every write made atomic.
  *
- * Baileys writes `creds.json` with a plain `writeFile`, which truncates the file before it fills
- * it. A box that loses power in that window — a child pulling the plug, a power cut — boots with
- * an empty or half-written file, Baileys reads it as no credentials at all, and starts over with a
- * fresh identity: the box is silently unlinked from WhatsApp and needs a parent to pair it again.
+ * Up to 7.0.0-rc14 Baileys wrote `creds.json` with a plain `writeFile`, which truncates the file
+ * before it fills it. A box that lost power in that window — a child pulling the plug, a power cut
+ * — booted with an empty or half-written file, which Baileys read as no credentials at all, and
+ * started over with a fresh identity: silently unlinked, until a parent paired it again. 7.1.0
+ * made its own store atomic too, but deprecated it; this one also fsyncs, and is what the box
+ * already uses.
  * Here every file goes through `writeFileAtomic` (temp file, fsync, rename, fsync the directory),
  * so a power cut leaves the old credentials or the new ones, never neither.
  *

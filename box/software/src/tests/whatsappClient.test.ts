@@ -88,7 +88,7 @@ async function markPairedByQrScan(authDirectory: string): Promise<void> {
 /**
  * Returns `undefined` for a file caught mid-write rather than throwing.
  *
- * Not defensive padding: Baileys' `useMultiFileAuthState` saves with a plain `writeFile`,
+ * Not defensive padding: up to 7.0.0-rc14, Baileys' `useMultiFileAuthState` saved with a plain `writeFile`,
  * which truncates before it writes, and polling this in a loop hits the empty window often
  * enough to fail the test outright. That the window is reachable at all is the point — see
  * `docs/architecture.md` (`creds.json` is written atomically).

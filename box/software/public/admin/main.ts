@@ -253,7 +253,6 @@ function renderAudio(config: ConfigView, onSave: SaveFn): HTMLElement {
   const gain = numberInput(config.audio.micGainPercent, 0, 100);
   const enhance = checkbox(config.audio.enhanceCapture);
   const normalise = checkbox(config.audio.normalisePlayback);
-  const maxSeconds = numberInput(config.audio.maxRecordingSeconds, 1, 120);
 
   /*
    * Four numbers rather than one because the output chain has four stages and they multiply.
@@ -316,12 +315,6 @@ function renderAudio(config: ConfigView, onSave: SaveFn): HTMLElement {
       'Both are on by default and can be switched off to compare. Cleaning up the microphone also ' +
         'makes sending slightly quicker, because the encoder has less noise to work through.',
     ),
-    field(
-      'Maximum recording length (s)',
-      maxSeconds,
-      'Recommended 30. A held button stops recording here, so it also bounds how much space one ' +
-        'stuck button can use.',
-    ),
     testSpeakerButton(),
     saveButton('Save audio', () =>
       onSave({
@@ -333,7 +326,6 @@ function renderAudio(config: ConfigView, onSave: SaveFn): HTMLElement {
           micGainPercent: gain.valueAsNumber,
           enhanceCapture: enhance.checked,
           normalisePlayback: normalise.checked,
-          maxRecordingSeconds: maxSeconds.valueAsNumber,
         },
       }),
     ),
@@ -461,6 +453,8 @@ function renderButtonTimings(config: ConfigView, onSave: SaveFn): HTMLElement {
   const minRecording = numberInput(config.buttons.minRecordingMs, 0, 10_000);
   const resumeGrace = numberInput(config.buttons.resumeGraceMs, 0, 3000);
   const combo = numberInput(config.buttons.silentComboMs, 500, 15_000);
+  // Stored under `audio`, shown here: it is how long a hold can last, which is a press timing.
+  const maxSeconds = numberInput(config.audio.maxRecordingSeconds, 1, 120);
 
   /**
    * Shows the resulting press windows, so the numbers are not abstract.
@@ -514,6 +508,12 @@ function renderButtonTimings(config: ConfigView, onSave: SaveFn): HTMLElement {
         'message instead of sending it — for when a small hand slips. 0 sends immediately.',
     ),
     field('Silent-mode chord (ms)', combo, 'How long to hold Button 1 + Button 3 together.'),
+    field(
+      'Maximum recording length (s)',
+      maxSeconds,
+      'Recommended 30. A held button stops recording here, so it also bounds how much space one ' +
+        'stuck button can use.',
+    ),
     summary,
     saveButton('Save button timings', () =>
       onSave({
@@ -524,6 +524,7 @@ function renderButtonTimings(config: ConfigView, onSave: SaveFn): HTMLElement {
           resumeGraceMs: resumeGrace.valueAsNumber,
           silentComboMs: combo.valueAsNumber,
         },
+        audio: { maxRecordingSeconds: maxSeconds.valueAsNumber },
       }),
     ),
   );

@@ -289,9 +289,9 @@ contact picker with no account behind it is a form that silently cannot work.
 - **Contacts ends with a link to the site's portrait page** (`/portrait-print/` on the bloopbox
   site), which frames a photo of each contact to print for the box. It opens in a new tab and runs
   in the parent's browser; the panel sends it nothing.
-- **The header links to the manual's lights section and to the bloopbox site**, both in a new tab.
-  The lights are the only thing the box itself can say, so their key is one tap from anywhere.
-- **The footer names the release**: version, commit, build date and an md5 over the installed app
+- **The footer links to the manual's lights section and to the bloopbox site**, both in a new tab.
+  The lights are the only thing the box itself can say, so their key is always on the page.
+- **The footer also names the release**: version, commit, build date and an md5 over the installed app
   (`dist/` and `package-lock.json`), from `GET /api/build`. A development checkout says
   "development build" instead. It is what a parent reads out when asking for help.
 - **Activity sits above everything, in both layouts.** It is the only card that reports rather

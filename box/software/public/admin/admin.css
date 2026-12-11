@@ -332,22 +332,30 @@ button.danger:active:not(:disabled) {
   }
 }
 
-/* ---- help links and the release footer ---- */
+/* ---- the footer: help links and the release ---- */
+
+.page-foot {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: center;
+  margin: var(--space-8) 0 var(--space-4);
+  text-align: center;
+}
 
 .page-links {
   display: flex;
   flex-wrap: wrap;
-  gap: var(--space-4);
-  margin: var(--space-2) 0 0;
+  justify-content: center;
+  gap: var(--space-2) var(--space-6);
+  margin: 0;
   font-size: var(--text-sm);
 }
 
 /* What a parent reads out when asking for help: quiet, but selectable and never truncated. */
-.page-foot {
-  margin: var(--space-8) 0 var(--space-4);
+.build-line {
+  margin: 0;
   color: var(--muted);
   font-family: var(--font-mono);
   font-size: var(--text-xs);
   overflow-wrap: anywhere;
-  text-align: center;
 }

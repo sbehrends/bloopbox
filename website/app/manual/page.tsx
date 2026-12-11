@@ -565,7 +565,7 @@ export default function Manual() {
                   stranger.
                 </li>
                 <li>
-                  <strong>A group,</strong> from the picker, which fills up once WhatsApp is linked.
+                  <strong>A WhatsApp group,</strong> found by typing part of its name, once WhatsApp is linked.
                   Putting the family group on a button means everyone in it can reach your child, and
                   everyone in it hears what your child sends. That is usually exactly what you want
                   from &ldquo;the cousins&rdquo;, and it is worth deciding on purpose.

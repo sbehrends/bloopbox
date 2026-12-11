@@ -2,6 +2,7 @@ import { card, element, field, textInput } from '../shared/dom.ts';
 import { CHANNEL_TOKENS } from '../shared/theme.ts';
 // The same rules the device validates against, rather than a second copy that can disagree.
 import { duplicateTargets, parseTarget } from '../../src/config/schema.ts';
+import { matchGroups, type GroupOption } from './groupSearch.ts';
 
 /**
  * The Contacts card: which person or group each of the three buttons reaches (PRODUCT.md §3).
@@ -18,7 +19,10 @@ export type ButtonKey = 'button1' | 'button2' | 'button3';
 
 export type ContactView = { name: string; target: string; enabled: boolean };
 
-export type GroupOption = { id: string; subject: string };
+export type { GroupOption } from './groupSearch.ts';
+
+/** What a button reaches. A parent picks this first, so each kind gets only its own control. */
+type TargetKind = 'phone' | 'group';
 
 export const BUTTON_KEYS: readonly ButtonKey[] = ['button1', 'button2', 'button3'];
 export const BUTTON_LABELS: Record<ButtonKey, string> = {
@@ -42,13 +46,15 @@ const EMPTY_NAMES: Record<ButtonKey, string> = {
 
 type ContactRow = {
   readonly name: HTMLInputElement;
-  readonly target: HTMLInputElement;
+  /** The phone number in phone mode, the chosen group's id in group mode, or empty. */
+  readonly target: () => string;
   /** The JID the target resolves to, or nothing. */
   readonly resolved: HTMLElement;
   /** What is wrong with the row, or what an empty one means. */
   readonly note: HTMLElement;
-  readonly picker: HTMLSelectElement | null;
   readonly clear: HTMLButtonElement;
+  /** Redraws the group list against the other rows, which may have taken a group since. */
+  readonly sync: (values: Readonly<Record<ButtonKey, ContactView>>) => void;
   /** Switched off by a release that still had the switch; see `noteFor`. */
   readonly wasOff: boolean;
 };
@@ -58,7 +64,7 @@ type RowState = { readonly message: string; readonly bad: boolean };
 /** Read from the inputs, not the config: the same shape the save sends and the checks judge. */
 function readRow(key: ButtonKey, row: ContactRow | undefined): ContactView {
   const name = row?.name.value.trim() ?? '';
-  const target = row?.target.value.trim() ?? '';
+  const target = row?.target().trim() ?? '';
   return {
     name: target.length === 0 && name.length === 0 ? EMPTY_NAMES[key] : name,
     target,
@@ -76,6 +82,7 @@ function noteFor(
     return { message: 'No contact — this button does nothing until you add one.', bad: false };
   }
   if (parseTarget(view.target) === null) {
+    // A group comes from the list and always parses, so this can only be a phone number.
     return { message: 'Not a usable target — a phone number needs its country code.', bad: true };
   }
   if (firstHolder !== undefined) {
@@ -149,22 +156,7 @@ export function renderContacts(
       if (state.bad) valid = false;
       row.clear.disabled = view.target.length === 0 && row.name.value.trim().length === 0;
 
-      // A group already on another button cannot be picked again.
-      if (row.picker) {
-        for (const option of row.picker.options) {
-          if (option.value.length === 0) continue;
-          const holder = BUTTON_KEYS.find(
-            (other) => other !== key && values[other].target === option.value,
-          );
-          option.disabled = holder !== undefined;
-          const subject =
-            groups.find((group) => group.id === option.value)?.subject ?? option.value;
-          option.textContent = holder
-            ? `${subject} — already on ${BUTTON_LABELS[holder]}`
-            : subject;
-        }
-        row.picker.value = groups.some((group) => group.id === view.target) ? view.target : '';
-      }
+      row.sync(values);
     }
     return valid;
   };
@@ -182,7 +174,20 @@ export function renderContacts(
       maxLength: 24,
       placeholder: 'e.g. Grandma',
     });
-    const target = textInput(contact.target, { placeholder: '15551234567' });
+    const startsAsGroup = parseTarget(contact.target)?.kind === 'group';
+    let kind: TargetKind = startsAsGroup ? 'group' : 'phone';
+    let groupId: string | null = startsAsGroup ? contact.target : null;
+    // A group this account has since left still shows, under its address, until it is replaced.
+    const options: GroupOption[] =
+      groupId !== null && !groups.some((group) => group.id === groupId)
+        ? [...groups, { id: groupId, subject: groupId }]
+        : [...groups];
+
+    const phone = textInput(startsAsGroup ? '' : contact.target, {
+      placeholder: '15551234567',
+      inputMode: 'tel',
+      autocomplete: 'off',
+    });
     const resolved = element('p', 'target-resolved');
     const note = element('p', 'field-hint contact-note');
     const clear = element('button', 'link-button', 'Clear');
@@ -190,78 +195,150 @@ export function renderContacts(
 
     const head = element('div', 'contact-head');
     head.append(element('h3', undefined, BUTTON_LABELS[key]), clear);
+
+    // Phone or group first, so each kind gets only its own control.
+    const kindSwitch = element('div', 'kind-switch');
+    kindSwitch.setAttribute('role', 'radiogroup');
+    kindSwitch.setAttribute('aria-label', `What ${BUTTON_LABELS[key]} reaches`);
+    const kindButtons = new Map<TargetKind, HTMLButtonElement>();
+    for (const [value, label] of [
+      ['phone', 'A phone number'],
+      ['group', 'A WhatsApp group'],
+    ] as const) {
+      const option = element('button', 'choice', label);
+      option.type = 'button';
+      option.setAttribute('role', 'radio');
+      option.addEventListener('click', () => {
+        setKind(value);
+        (value === 'phone' ? phone : search).focus();
+      });
+      kindButtons.set(value, option);
+      kindSwitch.append(option);
+    }
+
+    const phonePanel = field(
+      'Phone number',
+      phone,
+      'Country code first. A +, 00, spaces or dashes are fine.',
+    );
+
+    const search = textInput('', {
+      placeholder: 'Type part of its name',
+      autocomplete: 'off',
+      enterKeyHint: 'search',
+    });
+    const list = element('div', 'group-list');
+    list.setAttribute('role', 'radiogroup');
+    list.setAttribute('aria-label', `Groups for ${BUTTON_LABELS[key]}`);
+    const more = element('p', 'field-hint');
+    const groupPanel = element('div', 'group-panel');
+    if (options.length === 0) {
+      groupPanel.append(
+        element(
+          'p',
+          'field-hint',
+          'No groups to choose from yet — link WhatsApp first, then reload this page.',
+        ),
+      );
+    } else {
+      groupPanel.append(field('Find a group', search), list, more);
+    }
+
+    // The other rows decide which groups are taken, so the list is redrawn from refresh().
+    const sync = (values: Readonly<Record<ButtonKey, ContactView>>): void => {
+      // Once a group is chosen the row shows just that one, until the parent searches again.
+      const settled = groupId !== null && search.value.trim().length === 0;
+      const { shown, hidden } = matchGroups(
+        options,
+        search.value,
+        groupId,
+        settled ? 1 : undefined,
+      );
+      list.replaceChildren();
+      for (const group of shown) {
+        const holder = BUTTON_KEYS.find(
+          (other) => other !== key && values[other].target === group.id,
+        );
+        const option = element('button', 'choice');
+        option.type = 'button';
+        option.setAttribute('role', 'radio');
+        option.setAttribute('aria-checked', String(group.id === groupId));
+        option.disabled = holder !== undefined && group.id !== groupId;
+        option.append(element('span', 'choice-name', group.subject));
+        if (holder) option.append(element('span', 'choice-meta', `on ${BUTTON_LABELS[holder]}`));
+        option.addEventListener('click', () => {
+          const previous = options.find((candidate) => candidate.id === groupId)?.subject;
+          groupId = group.id;
+          search.value = '';
+          // Adopt the group's name unless the parent wrote their own.
+          const written = name.value.trim();
+          if (written.length === 0 || written === previous?.slice(0, 24)) {
+            name.value = group.subject.slice(0, 24);
+          }
+          refresh();
+          // The list was just redrawn under the pointer; keep keyboard focus on the choice.
+          list.querySelector<HTMLButtonElement>('[aria-checked="true"]')?.focus();
+        });
+        list.append(option);
+      }
+      if (settled) {
+        more.textContent = hidden > 0 ? 'To pick a different group, type part of its name.' : '';
+      } else if (shown.length === 0) {
+        more.textContent = `No group matches “${search.value.trim()}”.`;
+      } else if (hidden > 0) {
+        more.textContent = `${hidden} more — type to narrow it down.`;
+      } else {
+        more.textContent = '';
+      }
+    };
+
+    const setKind = (next: TargetKind): void => {
+      kind = next;
+      for (const [value, option] of kindButtons) {
+        option.setAttribute('aria-checked', String(value === kind));
+      }
+      phonePanel.hidden = kind !== 'phone';
+      groupPanel.hidden = kind !== 'group';
+      refresh();
+    };
+
     row.append(
       head,
       field('Name', name),
-      field(
-        'Phone number or group',
-        target,
-        'Phone: country code first. A +, 00, spaces or dashes are fine. ' +
-          'Groups end in @g.us — use the picker.',
-      ),
+      element('span', 'field-label', 'Who does this button reach?'),
+      kindSwitch,
+      phonePanel,
+      groupPanel,
       resolved,
     );
-
-    // A group JID is opaque, so offer the ones this account is actually in.
-    let picker: HTMLSelectElement | null = null;
-    if (groups.length > 0) {
-      const select = element('select');
-      const blank = element('option');
-      blank.value = '';
-      blank.textContent = '— pick a group —';
-      select.append(blank);
-      for (const group of groups) {
-        const option = element('option');
-        option.value = group.id;
-        option.textContent = group.subject;
-        if (group.id === contact.target) option.selected = true;
-        select.append(option);
-      }
-      select.addEventListener('change', () => {
-        if (select.value.length === 0) return;
-        target.value = select.value;
-        // Adopt the group's name unless the parent has already written one.
-        const chosen = groups.find((group) => group.id === select.value);
-        if (chosen && name.value.trim().length === 0) name.value = chosen.subject.slice(0, 24);
-        refresh();
-      });
-      row.append(field('Or choose a group', select));
-      picker = select;
-    }
     row.append(note);
 
     // Empties the row; the save that follows is what switches the button off.
     clear.addEventListener('click', () => {
       name.value = '';
-      target.value = '';
+      phone.value = '';
+      search.value = '';
+      groupId = null;
       refresh();
-      target.focus();
+      (kind === 'phone' ? phone : name).focus();
     });
     name.addEventListener('input', refresh);
-    target.addEventListener('input', refresh);
+    phone.addEventListener('input', refresh);
+    search.addEventListener('input', refresh);
 
     rows.set(key, {
       name,
-      target,
+      target: () => (kind === 'phone' ? phone.value : (groupId ?? '')),
       resolved,
       note,
-      picker,
       clear,
+      sync,
       wasOff: assigned && !contact.enabled,
     });
     section.append(row);
+    setKind(kind);
   }
   refresh();
-
-  if (groups.length === 0) {
-    section.append(
-      element(
-        'p',
-        'field-hint',
-        'No group list available — link WhatsApp first, then reload to pick from your groups.',
-      ),
-    );
-  }
 
   section.append(
     saveButton('Save contacts', () => {

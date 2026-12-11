@@ -15,6 +15,7 @@ import {
   DEFAULT_BUTTON_TIMINGS,
   duplicateTargets,
   enabledContacts,
+  isWifiPassword,
   parseTarget,
   toJid,
   type DeviceConfig,
@@ -325,6 +326,22 @@ describe('schema helpers', () => {
 });
 
 describe('schema validation rules', () => {
+  it('takes a Wi-Fi password of up to 63 characters or a raw 64-hex key, and nothing else', async () => {
+    const config = await validConfig();
+    const accepts = (password: string) =>
+      configSchema.safeParse({ ...config, wifi: { ssid: 'Casa', password } }).success;
+
+    expect(accepts('')).toBe(true);
+    expect(accepts('x'.repeat(63))).toBe(true);
+    expect(accepts('0123456789abcdefABCDEF'.repeat(3).slice(0, 64))).toBe(true);
+    expect(accepts('a'.repeat(64))).toBe(true);
+    expect(accepts('g'.repeat(64))).toBe(false);
+    expect(accepts('a'.repeat(63) + 'z')).toBe(false);
+    expect(accepts('a'.repeat(65))).toBe(false);
+    expect(isWifiPassword('a'.repeat(64))).toBe(true);
+    expect(isWifiPassword('g'.repeat(64))).toBe(false);
+  });
+
   it('refuses an enabled contact with no target', async () => {
     const config = await validConfig();
     config.contacts.button3 = { name: 'Grandma', target: '', enabled: true };

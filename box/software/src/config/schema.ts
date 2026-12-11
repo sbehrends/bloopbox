@@ -206,11 +206,24 @@ const systemSchema = z.object({
   configured: z.boolean(),
 });
 
+/** WPA2 takes a passphrase of at most 63 characters or the 64-hex-digit pre-shared key itself. */
+export const WIFI_RAW_KEY = /^[0-9A-Fa-f]{64}$/;
+
+/** The length ceiling for a typed passphrase; the raw key is the one allowed exception. */
+export const WIFI_PASSPHRASE_MAX = 63;
+
+/** Whether a Wi-Fi password is storable: "" (open or unset), up to 63 characters, or a raw key. */
+export function isWifiPassword(value: string): boolean {
+  return value.length <= WIFI_PASSPHRASE_MAX || WIFI_RAW_KEY.test(value);
+}
+
 const wifiSchema = z.object({
   /** Empty until onboarding; 32 bytes is the 802.11 maximum. */
   ssid: z.string().max(32),
-  /** WPA2 passphrases are 8-63 characters; "" means open or not yet set. */
-  password: z.string().max(63),
+  /** "" means open or not yet set; otherwise see `isWifiPassword`. */
+  password: z
+    .string()
+    .refine(isWifiPassword, 'must be at most 63 characters, or a 64-digit hex key'),
 });
 
 /**

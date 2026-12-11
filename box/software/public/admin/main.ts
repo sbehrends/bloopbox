@@ -540,7 +540,7 @@ function renderWifi(config: ConfigView, onSave: SaveFn): HTMLElement {
   const password = element('input');
   password.type = 'password';
   password.placeholder = config.wifi.password.length > 0 ? 'unchanged' : '';
-  password.maxLength = 63;
+  password.maxLength = 64;
 
   section.append(
     field('Network name (SSID)', ssid),

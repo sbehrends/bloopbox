@@ -82,14 +82,6 @@ A 440 means another device took over the link, and retrying will not help. The h
 the detail from `wa:status`, but `onStatus` keeps only `state` and `qr`, and `GET /api/whatsapp` has
 no field for it, so a parent sees `disconnected` and nothing else.
 
-### A raw 64-hex Wi-Fi key gets through the agent, and nothing else lets it through
-
-WPA2 takes an 8–63 character passphrase or the 64-hex key itself. `deploy/net-agent.sh` passes
-exactly 64 hex characters through (`scripts/test-onboarding.sh` step 9), but everything upstream
-caps at 63: `POST /api/wifi/join` (`src/server/routes.ts`), `wifiSchema.password`
-(`src/config/schema.ts`), and the `maxlength` on the portal's and the admin panel's inputs. Accept
-`^[0-9A-Fa-f]{64}$` beside `.max(63)` in those four places.
-
 ### The setup hotspot has no fallback of its own
 
 - **The agent cannot raise it alone.** If the daemon crashes, nothing raises the hotspot. The agent

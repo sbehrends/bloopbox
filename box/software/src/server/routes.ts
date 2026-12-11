@@ -4,7 +4,12 @@ import { basename, resolve } from 'node:path';
 import { toString as qrToString } from 'qrcode';
 import { ALL_AUDIO_CUES } from '../audio/cues.ts';
 import { ConfigValidationError, type ConfigManager } from '../config/configManager.ts';
-import { BUTTON_KEYS, configUpdateSchema, enabledContacts } from '../config/schema.ts';
+import {
+  BUTTON_KEYS,
+  configUpdateSchema,
+  enabledContacts,
+  isWifiPassword,
+} from '../config/schema.ts';
 import type { DeviceController } from '../core/deviceController.ts';
 import {
   QR_LIFETIME_MS,
@@ -306,7 +311,7 @@ export function createApiRouter(context: RoutesContext): Router {
     // readString's non-empty rule is the wrong one here.
     const rawPsk = readField(req.body, 'psk');
     const psk = typeof rawPsk === 'string' ? rawPsk : '';
-    if (psk.length > 63) {
+    if (!isWifiPassword(psk)) {
       res.status(400).json({ error: 'passphrase is too long' });
       return;
     }

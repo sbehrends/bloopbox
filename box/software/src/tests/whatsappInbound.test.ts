@@ -56,6 +56,14 @@ describe('voiceNoteContent', () => {
     ).toBeNull();
   });
 
+  it('ignores a voice note posted as a group status, which Baileys 7.2 now delivers', () => {
+    // 7.2.0 emits group statuses on `messages.upsert`, wrapped in `groupStatusMessageV2`. A status
+    // is a post to the group, not a message to the child, so no wrapper but the one above opens.
+    expect(
+      voiceNoteContent({ groupStatusMessageV2: { message: { audioMessage: PTT } } }),
+    ).toBeNull();
+  });
+
   it('ignores audio that is not a voice note, wrapped or not', () => {
     expect(voiceNoteContent({ audioMessage: { ptt: false } })).toBeNull();
     expect(voiceNoteContent({ ephemeralMessage: { message: { audioMessage: {} } } })).toBeNull();
@@ -65,7 +73,7 @@ describe('voiceNoteContent', () => {
   });
 });
 
-/** The shape Baileys 7.1.0 emits for a REVOKE protocol message (`process-message.js`). */
+/** The shape Baileys 7.2.1 emits for a REVOKE protocol message (`process-message.js`). */
 function revoke(id: string): WAMessageUpdate {
   return {
     key: { remoteJid: '15551234567@s.whatsapp.net', fromMe: false, id },

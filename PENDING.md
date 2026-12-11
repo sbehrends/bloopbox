@@ -351,12 +351,19 @@ Not work, but things that could bite.
   counted toward `minRecordingMs`. If the tail annoys, trim at encode time.
 - **A default that moves is not a migration.** `mergeConfig` keeps what `/data/config.json` holds,
   so a changed default reaches only freshly set-up boxes.
-- **Baileys (`7.1.0`) is an unofficial WhatsApp surface** that can break from WhatsApp's side at any
+- **Baileys (`7.2.1`) is an unofficial WhatsApp surface** that can break from WhatsApp's side at any
   time; `legacy` (6.7.24) is the fallback. Upstream now ships near-daily releases and moves
   protocol data into `protococktail` (a caret range, so it can change under an unchanged pin on any
   fresh `npm install`). 7.1.0 adds two things worth adopting deliberately, not in passing:
   `autoConnect: false` with Baileys' own reconnect, and `useSqliteAuthState` (our file store is
-  still atomic and still read by the gate's compatibility test).
+  still atomic and still read by the gate's compatibility test). 7.2.1 was published the day it
+  was adopted (2026-12-11) and has run against no real WhatsApp session from this repo: pairing,
+  send, receive and revoke need a bench check on the reference board before a release carries it.
+- **The auth directory grows by one file per message since Baileys 7.2.0** (`message-secret-*.json`,
+  about 100 bytes of JSON in a 4 KB block, each written with an fsync). Revoke deletes the record;
+  nothing else does unless the store implements the optional `listIds(type)`, which
+  `whatsapp/authState.ts` does not. Harmless for months at toddler volumes, but it is unbounded on
+  an SD card. Implement `listIds` (or prune by age) if the directory is ever seen to matter.
 - **WhatsApp answered every connect with 405 for 28 minutes** on the reference board
   (2026-12-06, 17:21–18:49, on rc14), then accepted one with no change on the box. The lamps
   alternated between Connecting and the WhatsApp error throughout. The likely cause is the

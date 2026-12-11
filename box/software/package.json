@@ -42,7 +42,7 @@
     "dev:hw:watch": "SIMULATOR_MODE=true tsx watch src/processes/hardware-server.ts"
   },
   "dependencies": {
-    "baileys": "7.1.0",
+    "baileys": "7.2.1",
     "bcryptjs": "^3.0.3",
     "express": "^5.3.0",
     "pino": "^10.4.0",

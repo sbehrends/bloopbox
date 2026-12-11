@@ -42,7 +42,7 @@ The tarball (~58 MB) carries:
 | Contents                         | Why it is in there                                                                                                                      |
 | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `dist/`                          | Compiled server, the browser UIs, and the generated cue WAVs                                                                            |
-| `node_modules/`                  | Built **for arm64**, including the compiled `opengpio` addon and sharp's prebuilt libvips. A macOS `npm ci` tree is the wrong platform. |
+| `node_modules/`                  | Built **for arm64**, including the compiled `opengpio` addon. A macOS `npm ci` tree is the wrong platform. |
 | `node/bin/node`                  | The runtime, lifted out of the build image so the native addon's ABI and the runtime that loads it cannot disagree                      |
 | `package.json`                   | Not optional: without `"type": "module"` beside `dist/`, node rejects every import in it                                                |
 | `config.default.json`            | What the daemon falls back to, resolved relative to `dist/`                                                                             |

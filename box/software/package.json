@@ -1,6 +1,6 @@
 {
   "name": "bloopbox",
-  "version": "1.0.1-rc.1",
+  "version": "1.0.1",
   "private": true,
   "license": "GPL-3.0-only",
   "description": "Screenless WhatsApp voice messenger for kids aged 2-5. Three arcade buttons, hold to send, tap to play.",

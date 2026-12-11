@@ -1,6 +1,6 @@
 {
   "name": "bloopbox-website",
-  "version": "1.0.1-rc.1",
+  "version": "1.0.1",
   "private": true,
   "license": "GPL-3.0-only",
   "description": "The bloopbox marketing site. Statically exported Next.js, no server.",

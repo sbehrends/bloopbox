@@ -289,6 +289,8 @@ contact picker with no account behind it is a form that silently cannot work.
 - **Contacts ends with a link to the site's portrait page** (`/portrait-print/` on the bloopbox
   site), which frames a photo of each contact to print for the box. It opens in a new tab and runs
   in the parent's browser; the panel sends it nothing.
+- **The header links to the manual's lights section and to the bloopbox site**, both in a new tab.
+  The lights are the only thing the box itself can say, so their key is one tap from anywhere.
 - **Activity sits above everything, in both layouts.** It is the only card that reports rather
   than asks — see below.
 - **On the first link of a page's life the panel reloads itself**, because Contacts and its group

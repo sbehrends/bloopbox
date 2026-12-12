@@ -29,6 +29,8 @@ export const links = {
   lights: '/manual/#lights',
   portraitPrint: '/portrait-print/',
   build: '/manual/',
+  /** The box's own settings page. Only reachable from the box's Wi-Fi, and never probed from here. */
+  box: 'http://bloopbox.local/',
 } as const
 
 export const channels = [

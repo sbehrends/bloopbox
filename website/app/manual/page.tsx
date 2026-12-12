@@ -520,6 +520,16 @@ export default function Manual() {
                 you just chose — any username works, only the password is checked.
               </p>
               <p>
+                <a className="btn btn-secondary" href={links.box} target="_blank" rel="noopener noreferrer">
+                  Open bloopbox.local
+                </a>
+              </p>
+              <p>
+                It opens in a new tab, so these steps stay here. If it says the page cannot be
+                reached, check that this device is on the same Wi-Fi as the box and that the box
+                has gone dark after its setup.
+              </p>
+              <p>
                 Open the <strong>WhatsApp</strong> section. The box needs to be linked to a WhatsApp
                 account the same way WhatsApp Web is, and there are two ways to do it:
               </p>

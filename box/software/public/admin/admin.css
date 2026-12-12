@@ -259,11 +259,14 @@ button.danger:active:not(:disabled) {
   color: var(--muted);
 }
 
-/* Tabular figures so a value that ticks on the refresh does not shuffle the column beside it. */
+/* Tabular figures so a value that ticks on the refresh does not shuffle the column beside it.
+   min-width and the wrap let a long value (the build md5) break instead of widening the card. */
 .readout-value {
+  min-width: 0;
   color: var(--text);
   font-variant-numeric: tabular-nums;
   text-align: right;
+  overflow-wrap: anywhere;
 }
 
 /* The activity rows reuse .contact for the channel stripe, but they are a readout rather than
@@ -377,7 +380,5 @@ button.danger:active:not(:disabled) {
 .build-line {
   margin: 0;
   color: var(--muted);
-  font-family: var(--font-mono);
   font-size: var(--text-xs);
-  overflow-wrap: anywhere;
 }

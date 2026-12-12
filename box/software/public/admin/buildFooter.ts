@@ -1,8 +1,9 @@
 /**
- * The footer naming the release this box runs (`GET /api/build`, `src/system/buildInfo.ts`).
+ * Which release this box runs (`GET /api/build`, `src/system/buildInfo.ts`).
  *
- * What a parent reads out when asking for help, and how to tell two boxes apart after an update:
- * the md5 changes with every build, the version only with a release.
+ * The footer names the version, which is what a parent reads out when asking for help. The
+ * commit, date and md5 tell two builds of one version apart, which only matters to whoever is
+ * debugging, so they sit in Device health with the other readings.
  */
 
 type BuildView = {
@@ -25,29 +26,42 @@ function isBuildView(value: unknown): value is BuildView {
   );
 }
 
-/** The footer's parts, in reading order. DOM-free, so the wording is tested in node. */
-export function describeBuild(build: BuildView): string[] {
-  const parts = [`bloopbox ${build.version}`];
-  if (build.md5 === null) {
-    parts.push('development build');
-    return parts;
-  }
-  if (build.gitSha !== null) parts.push(`commit ${build.gitSha.slice(0, 7)}`);
-  if (build.builtAt !== null) parts.push(`built ${build.builtAt.slice(0, 10)}`);
-  parts.push(`md5 ${build.md5}`);
-  return parts;
+/** The footer line. DOM-free, so the wording is tested in node. */
+export function describeVersion(build: BuildView): string {
+  return `bloopbox ${build.version}`;
+}
+
+/** Device health's build readings, as `[label, value]` pairs in reading order. */
+export function describeBuildDetails(build: BuildView): [string, string][] {
+  if (build.md5 === null) return [['Build', 'development build']];
+  const details: [string, string][] = [];
+  if (build.gitSha !== null) details.push(['Commit', build.gitSha.slice(0, 7)]);
+  if (build.builtAt !== null) details.push(['Built', build.builtAt.slice(0, 10)]);
+  details.push(['Build md5', build.md5]);
+  return details;
+}
+
+let pending: Promise<BuildView | null> | null = null;
+
+/** Asked once per page: the footer and the health card share the answer. */
+export function fetchBuild(): Promise<BuildView | null> {
+  pending ??= (async () => {
+    try {
+      const response = await fetch('/api/build');
+      if (!response.ok) return null;
+      const payload: unknown = await response.json();
+      return isBuildView(payload) ? payload : null;
+    } catch {
+      // An older daemon has no such route.
+      return null;
+    }
+  })();
+  return pending;
 }
 
 /** Fills the footer; says nothing at all if the box cannot tell, rather than a wrong version. */
 // Structural, not HTMLElement: the tests import this module under a tsconfig without the DOM.
 export async function renderBuildFooter(footer: { textContent: string | null }): Promise<void> {
-  try {
-    const response = await fetch('/api/build');
-    if (!response.ok) return;
-    const payload: unknown = await response.json();
-    if (!isBuildView(payload)) return;
-    footer.textContent = describeBuild(payload).join(' · ');
-  } catch {
-    // An older daemon has no such route; the footer stays empty.
-  }
+  const build = await fetchBuild();
+  if (build !== null) footer.textContent = describeVersion(build);
 }

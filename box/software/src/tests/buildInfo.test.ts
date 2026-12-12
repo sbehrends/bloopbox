@@ -3,7 +3,7 @@ import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { INSTALL_ROOT, parseReleaseEnv, readBuildInfo } from '../system/buildInfo.ts';
-import { describeBuild } from '../../public/admin/buildFooter.ts';
+import { describeBuildDetails, describeVersion } from '../../public/admin/buildFooter.ts';
 import { startApi, type Harness } from './support/apiHarness.ts';
 
 /** The release the admin panel's footer names: package.json plus the Dockerfile's release.env. */
@@ -86,22 +86,31 @@ describe('build info', () => {
   });
 });
 
-describe('the footer', () => {
-  it('names a release by version, commit, date and md5', () => {
+describe('the footer and Device health', () => {
+  it('names only the version in the footer', () => {
+    expect(describeVersion({ version: '1.1.0', gitSha: 'abc1234', builtAt: null, md5: MD5 })).toBe(
+      'bloopbox 1.1.0',
+    );
+  });
+
+  it('lists commit, date and md5 in Device health', () => {
     expect(
-      describeBuild({
+      describeBuildDetails({
         version: '1.1.0',
         gitSha: 'abc1234def',
         builtAt: '2026-12-11T20:00:00Z',
         md5: MD5,
       }),
-    ).toEqual(['bloopbox 1.1.0', 'commit abc1234', 'built 2026-12-11', `md5 ${MD5}`]);
+    ).toEqual([
+      ['Commit', 'abc1234'],
+      ['Built', '2026-12-11'],
+      ['Build md5', MD5],
+    ]);
   });
 
   it('calls a checkout without a release fingerprint a development build', () => {
-    expect(describeBuild({ version: '1.1.0', gitSha: null, builtAt: null, md5: null })).toEqual([
-      'bloopbox 1.1.0',
-      'development build',
-    ]);
+    expect(
+      describeBuildDetails({ version: '1.1.0', gitSha: null, builtAt: null, md5: null }),
+    ).toEqual([['Build', 'development build']]);
   });
 });

@@ -17,7 +17,7 @@ import {
   type ContactView,
   type GroupOption,
 } from './contacts.ts';
-import { renderBuildFooter } from './buildFooter.ts';
+import { describeBuildDetails, fetchBuild, renderBuildFooter } from './buildFooter.ts';
 import { showRestarting } from './restartOverlay.ts';
 import { describeRecentEvent, readRecentEvents, type RecentEventView } from './recentEvents.ts';
 import type { ServerToSimulatorEvents, SimulatorToServerEvents } from '../../src/ipc/events.ts';
@@ -1240,7 +1240,13 @@ function renderHealth(): HTMLElement {
   const body = element('div', 'health');
   const recent = element('div', 'health');
   const stamp = element('p', 'field-hint', 'Reading…');
-  section.append(body, recent, stamp);
+  const build = element('div', 'stats-grid');
+  section.append(body, build, recent, stamp);
+  void (async () => {
+    const info = await fetchBuild();
+    if (info === null) return;
+    build.append(...describeBuildDetails(info).map(([label, value]) => readout(label, value)));
+  })();
 
   /*
    * The warnings and errors since the software last started: the one post-mortem a parent can

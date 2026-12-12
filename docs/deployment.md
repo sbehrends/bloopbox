@@ -47,7 +47,7 @@ The tarball (~58 MB) carries:
 | `package.json`                   | Not optional: without `"type": "module"` beside `dist/`, node rejects every import in it                                                |
 | `config.default.json`            | What the daemon falls back to, resolved relative to `dist/`                                                                             |
 | `deploy/`, flattened             | `install.sh`, the operational scripts, the systemd units and `environment.example`                                                      |
-| `release.env`                    | Version, git SHA, build date, Node version and `BUILD_MD5` (an md5 over `dist/` and `package-lock.json`, in name order), which `install.sh`, `bloopbox-doctor` and the admin panel's footer show |
+| `release.env`                    | Version, git SHA, build date, Node version and `BUILD_MD5` (an md5 over `dist/` and `package-lock.json`, in name order), which `install.sh`, `bloopbox-doctor` and the admin panel show (the version in its footer, the rest under Device health) |
 
 On an Apple Silicon or arm64 Linux host this is a native build. On x86 it runs under QEMU —
 correct but slow — and needs `docker run --privileged --rm tonistiigi/binfmt --install arm64`

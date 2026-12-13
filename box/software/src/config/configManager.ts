@@ -157,7 +157,12 @@ export class ConfigManager {
       throw new ConfigValidationError(parsed.error);
     }
     // Here and not in the schema, so a file that already breaks it still loads; see the helper.
-    const duplicates = [...duplicateTargets(parsed.data.contacts)];
+    // Only a duplicate this write adds is refused: a box whose file already has one must still
+    // save its Wi-Fi from the portal, where nothing can show or fix the contacts.
+    const existing = duplicateTargets(this.current.contacts);
+    const duplicates = [...duplicateTargets(parsed.data.contacts)].filter(
+      ([key, first]) => existing.get(key) !== first,
+    );
     if (duplicates.length > 0) {
       throw new ConfigValidationError({
         issues: duplicates.map(([key, first]) => ({

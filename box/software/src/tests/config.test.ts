@@ -923,4 +923,23 @@ describe('one button, one contact', () => {
     expect(result.source).toBe('file');
     expect(result.config.contacts.button2.name).toBe('Mom twice');
   });
+
+  it('lets such a file save other settings, but not add another duplicate', async () => {
+    const legacy = await validConfig();
+    legacy.contacts.button2 = { name: 'Mom twice', target: '15551234567', enabled: true };
+    await writeFile(configPath, JSON.stringify(legacy), 'utf8');
+    const config = manager();
+    await config.load();
+
+    // The portal's Wi-Fi rejoin cannot show the contacts, so it must not be blocked by them.
+    await config.update({ wifi: { ssid: 'NewRouter', password: 'correct-horse' } });
+    expect(config.current.wifi.ssid).toBe('NewRouter');
+
+    const attempt = config.update({
+      contacts: { button3: { name: 'Mom thrice', target: '+1 555 123 4567', enabled: true } },
+    });
+    await expect(attempt).rejects.toMatchObject({
+      issues: [{ path: 'contacts.button3.target', message: expect.stringContaining('button1') }],
+    });
+  });
 });

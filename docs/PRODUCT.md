@@ -468,7 +468,8 @@ Cross-field rules, enforced against the **merged** config on every save:
 - an enabled contact must have a target
 - no two buttons on the same person or group — compared on the resolved JID, so `+49 151…` and
   `0049151…` are the same person. Checked when a config is saved, not when one is loaded, so a
-  file that predates the rule still boots
+  file that predates the rule still boots; and a save refuses only a duplicate it would add, so
+  such a box can still change its Wi-Fi or any other setting
 
 Anything added after devices already had a `config.json` defaults itself, so a file written before
 it still parses rather than failing validation, falling back to defaults and wiping the parent's

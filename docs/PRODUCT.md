@@ -296,9 +296,10 @@ contact picker with no account behind it is a form that silently cannot work.
 - **The footer links to the manual's lights section and to the bloopbox site**, both in a new tab.
   The lights are the only thing the box itself can say, so their key is always on the page.
 - **The footer also names the version** (`bloopbox 1.1.0`), which is what a parent reads out when
-  asking for help. The finer detail sits in **Device health**: commit, build date and an md5 over
-  the installed app (`dist/` and `package-lock.json`), all from `GET /api/build`, which tell two
-  builds of one version apart. A development checkout says "development build" there instead.
+  asking for help. **Device health** repeats the version beside the finer detail: commit, build
+  date and a SHA-256 over the installed app (`dist/` and `package-lock.json`), all from
+  `GET /api/build`, which tell two builds of one version apart. A development checkout reads its
+  commit from `.git` and shows "none, development build" in place of the SHA-256.
 - **Activity sits above everything, in both layouts.** It is the only card that reports rather
   than asks — see below.
 - **On the first link of a page's life the panel reloads itself**, because Contacts and its group

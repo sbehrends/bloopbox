@@ -1,14 +1,20 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { mkdtemp, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { INSTALL_ROOT, parseReleaseEnv, readBuildInfo } from '../system/buildInfo.ts';
+import {
+  INSTALL_ROOT,
+  parseReleaseEnv,
+  readBuildInfo,
+  readCheckoutCommit,
+} from '../system/buildInfo.ts';
 import { describeBuildDetails, describeVersion } from '../../public/admin/buildFooter.ts';
 import { startApi, type Harness } from './support/apiHarness.ts';
 
 /** The release the admin panel's footer names: package.json plus the Dockerfile's release.env. */
 
-const MD5 = '0123456789abcdef0123456789abcdef';
+const SHA256 = '0123456789abcdef'.repeat(4);
+const COMMIT = 'abc1234def5678abc1234def5678abc1234def56';
 let dir: string | null = null;
 let api: Harness | null = null;
 
@@ -21,7 +27,10 @@ afterEach(async () => {
 
 async function installRoot(files: Record<string, string>): Promise<string> {
   dir = await mkdtemp(join(tmpdir(), 'bloopbox-build-'));
-  for (const [name, text] of Object.entries(files)) await writeFile(join(dir, name), text);
+  for (const [name, text] of Object.entries(files)) {
+    await mkdir(join(dir, name, '..'), { recursive: true });
+    await writeFile(join(dir, name), text);
+  }
   return dir;
 }
 
@@ -47,27 +56,62 @@ describe('build info', () => {
   it('names an installed release by version, commit, date and fingerprint', async () => {
     const root = await installRoot({
       'package.json': JSON.stringify({ version: '1.1.0' }),
-      'release.env': `GIT_SHA='abc1234'\nBUILD_DATE='2026-12-11T20:00:00Z'\nBUILD_MD5='${MD5}'\n`,
+      'release.env': `GIT_SHA='abc1234'\nBUILD_DATE='2026-12-11T20:00:00Z'\nBUILD_SHA256='${SHA256}'\n`,
     });
     expect(readBuildInfo(root)).toEqual({
       version: '1.1.0',
       gitSha: 'abc1234',
       builtAt: '2026-12-11T20:00:00Z',
-      md5: MD5,
+      sha256: SHA256,
     });
   });
 
-  it('leaves out what a development checkout does not have, or a placeholder', async () => {
+  it('leaves out a placeholder or a malformed fingerprint', async () => {
     const root = await installRoot({
       'package.json': JSON.stringify({ version: '1.1.0' }),
-      'release.env': "GIT_SHA='unknown'\nBUILD_MD5='not-a-hash'\n",
+      'release.env': "GIT_SHA='unknown'\nBUILD_SHA256='not-a-hash'\n",
     });
     expect(readBuildInfo(root)).toEqual({
       version: '1.1.0',
       gitSha: null,
       builtAt: null,
-      md5: null,
+      sha256: null,
     });
+  });
+
+  it('reads the commit of a development checkout from .git, with no release.env', async () => {
+    const root = await installRoot({
+      'package.json': JSON.stringify({ version: '1.1.0' }),
+      '.git/HEAD': 'ref: refs/heads/feat/x\n',
+      '.git/refs/heads/feat/x': `${COMMIT}\n`,
+    });
+    expect(readBuildInfo(root)).toMatchObject({ gitSha: COMMIT, sha256: null });
+  });
+
+  it('finds a packed ref, a detached head, and the repository a few levels up', async () => {
+    const packed = await installRoot({
+      '.git/HEAD': 'ref: refs/heads/main\n',
+      '.git/packed-refs': `# pack-refs with: peeled\n${COMMIT} refs/heads/main\n`,
+      'box/software/package.json': '{}',
+    });
+    expect(readCheckoutCommit(join(packed, 'box', 'software'))).toBe(COMMIT);
+    await rm(packed, { recursive: true, force: true });
+
+    const detached = await installRoot({ '.git/HEAD': `${COMMIT}\n` });
+    expect(readCheckoutCommit(detached)).toBe(COMMIT);
+  });
+
+  it('says nothing for a ref it cannot resolve, rather than guessing', async () => {
+    const root = await installRoot({ '.git/HEAD': 'ref: refs/heads/../../escape\n' });
+    expect(readCheckoutCommit(root)).toBeNull();
+  });
+
+  it('does not look in .git when a release.env exists', async () => {
+    const root = await installRoot({
+      'release.env': "GIT_SHA='unknown'\n",
+      '.git/HEAD': `${COMMIT}\n`,
+    });
+    expect(readBuildInfo(root).gitSha).toBeNull();
   });
 
   it('still answers with no package.json at all', async () => {
@@ -88,29 +132,37 @@ describe('build info', () => {
 
 describe('the footer and Device health', () => {
   it('names only the version in the footer', () => {
-    expect(describeVersion({ version: '1.1.0', gitSha: 'abc1234', builtAt: null, md5: MD5 })).toBe(
-      'bloopbox 1.1.0',
-    );
+    expect(
+      describeVersion({ version: '1.1.0', gitSha: 'abc1234', builtAt: null, sha256: SHA256 }),
+    ).toBe('bloopbox 1.1.0');
   });
 
-  it('lists commit, date and md5 in Device health', () => {
+  it('lists version, commit, date and SHA-256 in Device health', () => {
     expect(
       describeBuildDetails({
         version: '1.1.0',
         gitSha: 'abc1234def',
         builtAt: '2026-12-11T20:00:00Z',
-        md5: MD5,
+        sha256: SHA256,
       }),
     ).toEqual([
+      ['Version', '1.1.0'],
       ['Commit', 'abc1234'],
       ['Built', '2026-12-11'],
-      ['Build md5', MD5],
+      ['SHA-256', SHA256],
     ]);
   });
 
-  it('calls a checkout without a release fingerprint a development build', () => {
+  it('shows a development checkout its commit, and says why it has no SHA-256', () => {
     expect(
-      describeBuildDetails({ version: '1.1.0', gitSha: null, builtAt: null, md5: null }),
-    ).toEqual([['Build', 'development build']]);
+      describeBuildDetails({ version: '1.1.0', gitSha: COMMIT, builtAt: null, sha256: null }),
+    ).toEqual([
+      ['Version', '1.1.0'],
+      ['Commit', 'abc1234'],
+      ['SHA-256', 'none, development build'],
+    ]);
+    expect(
+      describeBuildDetails({ version: '1.1.0', gitSha: null, builtAt: null, sha256: null })[1],
+    ).toEqual(['Commit', 'unknown']);
   });
 });

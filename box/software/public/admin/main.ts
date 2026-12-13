@@ -1162,7 +1162,14 @@ function renderHealth(): HTMLElement {
   void (async () => {
     const info = await fetchBuild();
     if (info === null) return;
-    build.append(...describeBuildDetails(info).map(([label, value]) => readout(label, value)));
+    build.append(
+      ...describeBuildDetails(info).map(([label, value]) => {
+        const item = readout(label, value);
+        // The SHA-256 is 64 characters: in one column it broke into three lines and took its label.
+        if (value.length > 32) item.classList.add('readout-wide');
+        return item;
+      }),
+    );
   })();
 
   /*

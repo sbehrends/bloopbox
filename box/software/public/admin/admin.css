@@ -320,13 +320,27 @@ button.danger:active:not(:disabled) {
 }
 
 /* Tabular figures so a value that ticks on the refresh does not shuffle the column beside it.
-   min-width and the wrap let a long value (the build md5) break instead of widening the card. */
+   min-width and the wrap let a long value (the build SHA-256) break instead of widening the card. */
 .readout-value {
   min-width: 0;
   color: var(--text);
   font-variant-numeric: tabular-nums;
   text-align: right;
   overflow-wrap: anywhere;
+}
+
+/* A value too long for one column, such as the build's SHA-256, takes the whole row. */
+.readout-wide {
+  grid-column: 1 / -1;
+}
+
+.readout-wide .readout-label {
+  white-space: nowrap;
+}
+
+.readout-wide .readout-value {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
 }
 
 /* The activity rows reuse .contact for the channel stripe, but they are a readout rather than

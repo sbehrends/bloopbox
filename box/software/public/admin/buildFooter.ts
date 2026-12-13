@@ -1,16 +1,16 @@
 /**
  * Which release this box runs (`GET /api/build`, `src/system/buildInfo.ts`).
  *
- * The footer names the version, which is what a parent reads out when asking for help. The
- * commit, date and md5 tell two builds of one version apart, which only matters to whoever is
- * debugging, so they sit in Device health with the other readings.
+ * The footer names the version, which is what a parent reads out when asking for help. Device
+ * health repeats it beside the commit, date and SHA-256 that tell two builds of one version
+ * apart, which only matters to whoever is debugging.
  */
 
 type BuildView = {
   version: string;
   gitSha: string | null;
   builtAt: string | null;
-  md5: string | null;
+  sha256: string | null;
 };
 
 function isBuildView(value: unknown): value is BuildView {
@@ -22,7 +22,7 @@ function isBuildView(value: unknown): value is BuildView {
     typeof record['version'] === 'string' &&
     nullableString('gitSha') &&
     nullableString('builtAt') &&
-    nullableString('md5')
+    nullableString('sha256')
   );
 }
 
@@ -33,11 +33,13 @@ export function describeVersion(build: BuildView): string {
 
 /** Device health's build readings, as `[label, value]` pairs in reading order. */
 export function describeBuildDetails(build: BuildView): [string, string][] {
-  if (build.md5 === null) return [['Build', 'development build']];
-  const details: [string, string][] = [];
-  if (build.gitSha !== null) details.push(['Commit', build.gitSha.slice(0, 7)]);
+  const details: [string, string][] = [
+    ['Version', build.version],
+    ['Commit', build.gitSha === null ? 'unknown' : build.gitSha.slice(0, 7)],
+  ];
   if (build.builtAt !== null) details.push(['Built', build.builtAt.slice(0, 10)]);
-  details.push(['Build md5', build.md5]);
+  // Only a release has one: a development checkout is whatever is on disk at the moment.
+  details.push(['SHA-256', build.sha256 ?? 'none, development build']);
   return details;
 }
 

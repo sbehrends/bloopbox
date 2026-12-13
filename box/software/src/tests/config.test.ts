@@ -9,6 +9,7 @@ import {
   mergeConfig,
 } from '../config/configManager.ts';
 import {
+  BUTTON_KEYS,
   buttonIndexToKey,
   buttonKeyToIndex,
   configSchema,
@@ -19,6 +20,7 @@ import {
   isWifiPassword,
   parseTarget,
   toJid,
+  type ButtonKey,
   type DeviceConfig,
 } from '../config/schema.ts';
 
@@ -859,6 +861,19 @@ describe('legacy `phone` field migration', () => {
   });
 });
 
+/** A box loaded from a file with these contacts, which the duplicate rule would refuse today. */
+async function inherited(contacts: Partial<Record<ButtonKey, string>>): Promise<ConfigManager> {
+  const legacy = await validConfig();
+  for (const key of BUTTON_KEYS) {
+    const target = contacts[key];
+    if (target !== undefined) legacy.contacts[key] = { name: `On ${key}`, target, enabled: true };
+  }
+  await writeFile(configPath, JSON.stringify(legacy), 'utf8');
+  const config = manager();
+  await config.load();
+  return config;
+}
+
 describe('one button, one contact', () => {
   it('refuses to save two buttons on the same person, however the number is written', async () => {
     const config = manager();
@@ -941,5 +956,32 @@ describe('one button, one contact', () => {
     await expect(attempt).rejects.toMatchObject({
       issues: [{ path: 'contacts.button3.target', message: expect.stringContaining('button1') }],
     });
+  });
+
+  const MOM = '15551234567';
+  const DAD = '15559876543';
+
+  it('refuses moving an inherited pair onto someone new together', async () => {
+    const config = await inherited({ button1: MOM, button2: MOM });
+    const attempt = config.update({
+      contacts: { button1: { target: DAD }, button2: { target: DAD } },
+    });
+    await expect(attempt).rejects.toThrow(ConfigValidationError);
+  });
+
+  it('refuses a button joining a contact that was not duplicated before', async () => {
+    const config = await inherited({ button1: MOM, button2: DAD });
+    await expect(config.update({ contacts: { button1: { target: DAD } } })).rejects.toThrow(
+      ConfigValidationError,
+    );
+  });
+
+  it('lets a partial clean-up through, though a duplicate remains', async () => {
+    const config = await inherited({ button1: MOM, button2: MOM, button3: MOM });
+
+    await config.update({ contacts: { button1: { target: '', enabled: false } } });
+
+    expect(config.current.contacts.button1.target).toBe('');
+    expect(config.current.contacts.button3.target).toBe(MOM);
   });
 });

@@ -5,8 +5,10 @@ import { SerialQueue, writeFileAtomic } from './atomicWrite.ts';
 import {
   configSchema,
   duplicateTargets,
+  parseTarget,
   type ButtonTimings,
   type ContactConfig,
+  type ContactTargetView,
   type DeviceConfig,
 } from './schema.ts';
 
@@ -48,6 +50,11 @@ export type ConfigManagerOptions = {
   readonly configPath?: string;
   readonly templatePath?: string;
 };
+
+/** The chat an enabled contact reaches, or undefined. */
+function jidOf(contact: ContactTargetView): string | undefined {
+  return contact.enabled ? parseTarget(contact.target)?.jid : undefined;
+}
 
 /**
  * Deliberately not an EventEmitter.
@@ -158,10 +165,12 @@ export class ConfigManager {
     }
     // Here and not in the schema, so a file that already breaks it still loads; see the helper.
     // Only a duplicate this write adds is refused: a box whose file already has one must still
-    // save its Wi-Fi from the portal, where nothing can show or fix the contacts.
-    const existing = duplicateTargets(this.current.contacts);
+    // save its Wi-Fi from the portal, where nothing can show or fix the contacts. A duplicate is
+    // inherited only if that button was one already, on the same person or group.
+    const before = this.current.contacts;
+    const wasDuplicate = duplicateTargets(before);
     const duplicates = [...duplicateTargets(parsed.data.contacts)].filter(
-      ([key, first]) => existing.get(key) !== first,
+      ([key]) => !wasDuplicate.has(key) || jidOf(before[key]) !== jidOf(parsed.data.contacts[key]),
     );
     if (duplicates.length > 0) {
       throw new ConfigValidationError({

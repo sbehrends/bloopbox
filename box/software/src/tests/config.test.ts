@@ -12,6 +12,7 @@ import {
   buttonIndexToKey,
   buttonKeyToIndex,
   configSchema,
+  configUpdateSchema,
   DEFAULT_BUTTON_TIMINGS,
   duplicateTargets,
   enabledContacts,
@@ -205,12 +206,12 @@ describe('concurrent and failed writes', () => {
 
     await Promise.all([
       config.update({ audio: { speakerVolumePercent: 31 } }),
-      config.update({ quietHours: { enabled: true } }),
+      config.update({ quietHours: { timezone: 'Europe/Berlin' } }),
     ]);
 
     const reloaded = await manager().load();
     expect(reloaded.config.audio.speakerVolumePercent).toBe(31);
-    expect(reloaded.config.quietHours.enabled).toBe(true);
+    expect(reloaded.config.quietHours.timezone).toBe('Europe/Berlin');
     expect(await readdir(workDir)).toEqual(['config.json']);
   });
 
@@ -284,10 +285,10 @@ describe('factory reset', () => {
 describe('mergeConfig', () => {
   it('merges section-wise without dropping sibling fields', async () => {
     const base = await validConfig();
-    const merged = mergeConfig(base, { quietHours: { enabled: false } });
+    const merged = mergeConfig(base, { quietHours: { timezone: 'Europe/Berlin' } });
 
-    expect(merged.quietHours.enabled).toBe(false);
-    expect(merged.quietHours.startTime).toBe(base.quietHours.startTime);
+    expect(merged.quietHours.timezone).toBe('Europe/Berlin');
+    expect(merged.quietHours.slots).toEqual(base.quietHours.slots);
     expect(merged.contacts).toEqual(base.contacts);
   });
 
@@ -427,7 +428,17 @@ describe('schema validation rules', () => {
 
   it('refuses malformed quiet-hours times', async () => {
     const config = await validConfig();
-    config.quietHours = { ...config.quietHours, startTime: '25:00' };
+    config.quietHours = {
+      ...config.quietHours,
+      slots: [{ enabled: true, startTime: '25:00', endTime: '07:00' }],
+    };
+    expect(configSchema.safeParse(config).success).toBe(false);
+  });
+
+  it('refuses more quiet windows than the panel can show', async () => {
+    const config = await validConfig();
+    const slot = { enabled: true, startTime: '13:00', endTime: '15:00' };
+    config.quietHours = { ...config.quietHours, slots: Array.from({ length: 4 }, () => slot) };
     expect(configSchema.safeParse(config).success).toBe(false);
   });
 
@@ -557,12 +568,63 @@ describe('quiet-hours timezone', () => {
      */
     const config = manager();
     await config.load();
-    await config.update({ quietHours: { enabled: true, timezone: 'Europe/Berlin' } });
+    await config.update({ quietHours: { timezone: 'Europe/Berlin' } });
 
-    await config.update({ quietHours: { startTime: '21:30' } });
+    const slots = [{ enabled: true, startTime: '21:30', endTime: '07:00' }];
+    await config.update({ quietHours: { slots } });
 
     expect(config.current.quietHours.timezone).toBe('Europe/Berlin');
-    expect(config.current.quietHours.startTime).toBe('21:30');
+    expect(config.current.quietHours.slots).toEqual(slots);
+  });
+});
+
+describe('quiet-hours slots', () => {
+  /*
+   * Every box before several windows stored one, flat beside the zone. Failing to parse it would
+   * boot an installed device back into onboarding, so it is read as the first slot.
+   */
+  const flat = { enabled: true, startTime: '20:00', endTime: '07:00', timezone: 'Europe/Berlin' };
+
+  it('reads a single-window config written before slots existed', async () => {
+    const legacy = await validConfig();
+    const result = configSchema.safeParse({ ...legacy, quietHours: flat });
+
+    expect(result.success).toBe(true);
+    expect(result.data?.quietHours).toEqual({
+      timezone: 'Europe/Berlin',
+      slots: [{ enabled: true, startTime: '20:00', endTime: '07:00' }],
+    });
+    expect(result.data?.contacts.button1.name).toBe('Mom');
+  });
+
+  it('reads a disabled single window as a disabled slot, keeping its times', async () => {
+    const legacy = await validConfig();
+    const result = configSchema.safeParse({ ...legacy, quietHours: { ...flat, enabled: false } });
+
+    expect(result.data?.quietHours.slots).toEqual([
+      { enabled: false, startTime: '20:00', endTime: '07:00' },
+    ]);
+  });
+
+  it('accepts the flat shape from a panel still open on the old version', () => {
+    const result = configUpdateSchema.safeParse({ quietHours: flat });
+
+    expect(result.data?.quietHours?.slots).toEqual([
+      { enabled: true, startTime: '20:00', endTime: '07:00' },
+    ]);
+  });
+
+  it('replaces the slots whole, so removing one sticks', async () => {
+    const config = manager();
+    await config.load();
+    const night = { enabled: true, startTime: '20:00', endTime: '07:00' };
+    const nap = { enabled: true, startTime: '13:00', endTime: '15:00' };
+    await config.update({ quietHours: { slots: [night, nap] } });
+
+    await config.update({ quietHours: { slots: [night] } });
+
+    const reloaded = await manager().load();
+    expect(reloaded.config.quietHours.slots).toEqual([night]);
   });
 });
 

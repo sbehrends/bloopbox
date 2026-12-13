@@ -177,7 +177,7 @@ one is.
 | `ledAnimator`         | Device state → LED frames, on a 50 ms tick                                  |
 | `deviceState`         | The observable state, in one place, with change notification                |
 | `networkSupervisor`   | When the setup hotspot goes up and when it steps aside                      |
-| `quietHours`          | Whether now falls inside the window, read in the configured IANA zone       |
+| `quietHours`          | Whether now falls inside any enabled window, read in the configured IANA zone |
 | `deviceController`    | The wiring: intents in, capture / playback / cues / LEDs out                |
 
 ### Failures are reported, not swallowed

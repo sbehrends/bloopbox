@@ -198,7 +198,8 @@ is the full behaviour, and
 
 Holding **buttons 1 and 3 together for three seconds** toggles silent mode, confirmed by one slow
 left-to-right chase; after that a silent box looks exactly like an audible one. It can also be
-scheduled under **Quiet hours** (off until you switch it on and pick a timezone). Silent mode
+scheduled under **Quiet hours**: up to three quiet times, such as the night and a nap, each
+switched on separately (off until you switch one on and pick a timezone). Silent mode
 suppresses the cue noises, never the playback of a voice note.
 [`docs/PRODUCT.md` §7](./docs/PRODUCT.md#7-audio-cues-and-silence) has the details.
 

@@ -283,10 +283,9 @@ export function mergeConfig(base: DeviceConfig, patch: ConfigPatch): DeviceConfi
       maxRecordingSeconds: pick(patch.audio?.maxRecordingSeconds, base.audio.maxRecordingSeconds),
     },
     quietHours: {
-      enabled: pick(patch.quietHours?.enabled, base.quietHours.enabled),
-      startTime: pick(patch.quietHours?.startTime, base.quietHours.startTime),
-      endTime: pick(patch.quietHours?.endTime, base.quietHours.endTime),
       timezone: pick(patch.quietHours?.timezone, base.quietHours.timezone),
+      // Replaced whole, never merged by index: the panel always sends every slot it shows.
+      slots: pick(patch.quietHours?.slots, base.quietHours.slots),
     },
     buttons: mergeButtons(patch.buttons, base.buttons),
     whatsapp: {

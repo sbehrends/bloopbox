@@ -48,7 +48,7 @@ describe('config.default.json', () => {
   });
 
   it('ships quiet hours OFF, with a midnight-wrapping window ready to switch on', () => {
-    const { enabled, startTime, endTime, timezone } = defaultConfig.quietHours;
+    const { timezone, slots } = defaultConfig.quietHours;
 
     /*
      * Off on purpose. The window is meaningless until somebody says which zone it is in, and
@@ -57,11 +57,8 @@ describe('config.default.json', () => {
      * Raspberry Pi OS defaults to Europe/London.) Silent-when-it-should-chime on a screenless
      * device is indistinguishable from broken.
      */
-    expect(enabled).toBe(false);
     expect(timezone).toBe('UTC');
-    expect(startTime).toMatch(/^\d{2}:\d{2}$/);
-    expect(endTime).toMatch(/^\d{2}:\d{2}$/);
-    // 20:00 -> 07:00 crosses midnight; quietHours.ts must handle start > end.
-    expect(startTime > endTime).toBe(true);
+    // One night window, off; 20:00 -> 07:00 crosses midnight, so quietHours.ts must handle it.
+    expect(slots).toEqual([{ enabled: false, startTime: '20:00', endTime: '07:00' }]);
   });
 });

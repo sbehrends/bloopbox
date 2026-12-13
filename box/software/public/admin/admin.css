@@ -93,6 +93,58 @@
   font-size: var(--text-base);
 }
 
+/* ---- quiet hours ---- */
+
+/* Three rows, always: a filled one reads as a sentence, an empty one as a dashed space waiting
+   for Add, so the limit of three is visible before anyone reaches it. */
+.quiet-slots {
+  margin-bottom: var(--space-4);
+}
+
+.quiet-slot {
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  margin-bottom: var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+}
+
+.quiet-slot.is-empty {
+  border-style: dashed;
+}
+
+.quiet-slot.is-empty .quiet-slot-head,
+.quiet-slot.is-editing .quiet-slot-head {
+  margin-bottom: var(--space-2);
+}
+
+.quiet-slot.is-empty h3 {
+  color: var(--muted);
+}
+
+/* The name on the left, Edit and Remove on the right, as on a contact row. */
+.quiet-slot-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.quiet-slot h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-base);
+}
+
+.quiet-slot-summary {
+  margin: var(--space-1) 0 var(--space-2);
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+}
+
+.quiet-slot .field-hint.is-bad:empty {
+  display: none;
+}
+
 /* ---- collapsible card ---- */
 
 /* Closed by default, which is the point of the Advanced group: these are settings a parent

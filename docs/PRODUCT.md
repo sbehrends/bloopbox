@@ -428,10 +428,8 @@ the shipped defaults, except `system`, `wifi` and `contacts`, which show a confi
     "maxRecordingSeconds": 30
   },
   "quietHours": {
-    "enabled": false,
-    "startTime": "20:00",
-    "endTime": "07:00",
-    "timezone": "UTC"
+    "timezone": "UTC",
+    "slots": [{ "enabled": false, "startTime": "20:00", "endTime": "07:00" }]
   },
   "buttons": {
     "debounceMs": 60,
@@ -474,11 +472,14 @@ Cross-field rules, enforced against the **merged** config on every save:
 Anything added after devices already had a `config.json` defaults itself, so a file written before
 it still parses rather than failing validation, falling back to defaults and wiping the parent's
 contacts. The `buttons`, `whatsapp` and `mode` sections use Zod's `.prefault({})`; the later
-`audio` fields and `quietHours.timezone` carry field defaults.
+`audio` fields and `quietHours.timezone` carry field defaults. A `quietHours` section in the
+single-window shape (`enabled`, `startTime`, `endTime` beside `timezone`) is read as one slot and
+rewritten on the next save, as is a contact's old `phone` field.
 
 `PUT /api/config` accepts **any subset of any section, to any depth** — except `version`,
 `system.adminPasswordHash` and `system.configured`, which are not client-editable (of `system`, only
-`hostname` is).
+`hostname` is). One field is not merged: `quietHours.slots` is an array and a patch replaces it
+whole, so a removed window stays removed rather than being merged back by position.
 
 ---
 
@@ -586,7 +587,7 @@ The suites that lock the behaviour in this document:
 | `ledAnimator.test.ts`                  | Every §6 pattern's digital output, on fake timers                        |
 | `ledPriority.test.ts`                  | The per-LED priority ladder where §6's patterns collide                   |
 | `audioQueue.test.ts`                   | FIFO ordering when several notes arrive from one contact                  |
-| `quietHours.test.ts`                   | The schedule, including a window that wraps past midnight (§7)            |
+| `quietHours.test.ts`                   | The schedule: a window wrapping past midnight, several windows at once (§7) |
 | `soundFiles.test.ts`                   | Every designed cue's source recording is committed (§7)                  |
 | `purge.test.ts`, `recovery.test.ts`    | The 48 h TTL, and rebuilding the unread queue after a restart (§8)        |
 | `mediaDownload.test.ts`, `readKeys.test.ts` | Bounded downloads, and read receipts surviving a bridge restart (§8) |
@@ -675,14 +676,20 @@ Mastering is a decision in `scripts/generate-sounds.ts`, not a filter's side eff
 ### Silence and quiet hours
 
 - **Manual toggle:** hold Button 1 + Button 3 together for `silentComboMs` (3 s).
-- **Scheduled quiet hours:** a start and end time from the admin panel, 20:00 → 07:00 when switched
-  on. The window **wraps past midnight**, which is the normal case for a child's bedroom rather
-  than an edge case, and is half-open — quiet at exactly 20:00, audible at exactly 07:00.
-- **The window is read in `quietHours.timezone`, an IANA zone name, not on the device's clock.**
+- **Scheduled quiet hours:** up to **three** windows (`quietHours.slots`), each a start time, an
+  end time and its own on/off, so the night and a nap or two each get one. The box is quiet while
+  **any** enabled window is open; overlapping or touching windows simply run together. The admin
+  panel always shows three rows: a filled one with Edit and Remove, an empty one with Add. The
+  first window added is 20:00 → 07:00, any later one 13:00 → 15:00. A window **may wrap past
+  midnight**, which is the normal case for a child's bedroom rather than an edge case, and is
+  half-open: quiet at exactly 20:00, audible at exactly 07:00. A window whose start equals its end
+  is never quiet; the panel will not save one.
+- **Every window is read in `quietHours.timezone`, an IANA zone name, not on the device's clock.**
+  One zone for all of them: they describe one room.
   That clock is not neutral: Raspberry Pi OS defaults to **Europe/London** (measured on a real
   device, 2026-08-17), so an unset zone means the schedule silently runs on somebody else's
   afternoon. The admin panel offers a picker and names the browser's own zone underneath it.
-- **Quiet hours ship disabled**, because the only zone the device can honestly default to is UTC
+- **Quiet hours ship disabled** (one night window, switched off), because the only zone the device can honestly default to is UTC
   and a window in the wrong zone is worse than no window: the box goes silent at the wrong hours,
   and on a device with no screen that is indistinguishable from a broken one. Switching it on and
   choosing a zone is one visit to the admin panel.

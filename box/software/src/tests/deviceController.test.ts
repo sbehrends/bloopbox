@@ -975,7 +975,10 @@ describe('boot announcement [D-15]', () => {
 async function withQuietHours(now: Date, awaitClockSync = false): Promise<DeviceController> {
   await controller.dispose();
   await config.update({
-    quietHours: { enabled: true, startTime: '20:00', endTime: '07:00', timezone: 'UTC' },
+    quietHours: {
+      timezone: 'UTC',
+      slots: [{ enabled: true, startTime: '20:00', endTime: '07:00' }],
+    },
   });
   vi.setSystemTime(now);
   // Standing in for the restart a config save triggers.
@@ -1129,10 +1132,8 @@ describe('silent mode', () => {
     await controller.dispose();
     await config.update({
       quietHours: {
-        enabled: true,
-        startTime: '20:00',
-        endTime: '07:00',
         timezone: 'Europe/Berlin',
+        slots: [{ enabled: true, startTime: '20:00', endTime: '07:00' }],
       },
     });
     // 19:00 UTC is 20:00 in Berlin in June (CEST, UTC+2 — so 18:00 UTC is the boundary).
@@ -1498,10 +1499,8 @@ async function readOnlyController(quietHours = false): Promise<DeviceController>
     ...(quietHours
       ? {
           quietHours: {
-            enabled: true,
-            startTime: '20:00',
-            endTime: '07:00',
             timezone: 'UTC',
+            slots: [{ enabled: true, startTime: '20:00', endTime: '07:00' }],
           },
         }
       : {}),

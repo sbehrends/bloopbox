@@ -300,13 +300,35 @@ const audioSchema = z.object({
   maxRecordingSeconds: z.number().int().min(1).max(120),
 });
 
-const quietHoursSchema = z.object({
+/** How many quiet windows a box can hold: the night, and a nap or two. */
+export const MAX_QUIET_SLOTS = 3;
+
+/** One quiet window. May wrap past midnight (20:00 -> 07:00); see src/core/quietHours.ts. */
+const quietSlotSchema = z.object({
   enabled: z.boolean(),
-  /** May wrap past midnight (20:00 -> 07:00); see src/core/quietHours.ts. */
   startTime: timeOfDaySchema,
   endTime: timeOfDaySchema,
+});
+
+/**
+ * Reads the single-window shape (`enabled`, `startTime`, `endTime` beside `timezone`) as one slot.
+ *
+ * Every box before multiple windows has that shape on its card, and failing to parse it would fall
+ * back to the defaults and boot into onboarding. Rewritten on the next save, like `migrateContact`.
+ */
+function migrateQuietHours(value: unknown): unknown {
+  if (typeof value !== 'object' || value === null) return value;
+  if ('slots' in value || !('startTime' in value) || !('endTime' in value)) return value;
+  // `in` narrows `value`, so the times are readable without a cast; `enabled` may be absent.
+  const { startTime, endTime, ...rest } = value;
+  const { enabled, ...others } = { enabled: false, ...rest };
+  return { ...others, slots: [{ enabled, startTime, endTime }] };
+}
+
+const quietHoursShape = z.object({
   /**
-   * The zone `startTime` and `endTime` are read in — **not** the device clock's.
+   * The zone every slot's times are read in — **not** the device clock's. One zone for all of
+   * them: they describe one room.
    *
    * Defaulted rather than required so a config.json written before this field existed still
    * parses. An unparseable config falls back to the defaults in RAM and boots into
@@ -314,7 +336,11 @@ const quietHoursSchema = z.object({
    * addition. Locked by the "quiet-hours timezone" block in `config.test.ts`.
    */
   timezone: timeZoneSchema,
+  /** Up to {@link MAX_QUIET_SLOTS} windows; the box is quiet while any enabled one is open. */
+  slots: z.array(quietSlotSchema).max(MAX_QUIET_SLOTS),
 });
+
+const quietHoursSchema = z.preprocess(migrateQuietHours, quietHoursShape);
 
 /**
  * Button press timings (PRODUCT.md §1, §5).
@@ -453,6 +479,7 @@ export type DeviceConfig = z.infer<typeof configSchema>;
 export type ContactConfig = z.infer<typeof contactSchema>;
 export type AudioConfig = z.infer<typeof audioSchema>;
 export type QuietHoursConfig = z.infer<typeof quietHoursSchema>;
+export type QuietSlot = z.infer<typeof quietSlotSchema>;
 export type ButtonTimings = z.infer<typeof buttonTimingsSchema>;
 export type WhatsAppConfig = z.infer<typeof whatsappSchema>;
 export type ModeConfig = z.infer<typeof modeSchema>;
@@ -489,7 +516,7 @@ export const configUpdateSchema = z
       })
       .partial(),
     audio: audioSchema.partial(),
-    quietHours: quietHoursSchema.partial(),
+    quietHours: z.preprocess(migrateQuietHours, quietHoursShape.partial()),
     buttons: buttonTimingsShape.partial(),
     whatsapp: whatsappShape.partial(),
     mode: modeShape.partial(),

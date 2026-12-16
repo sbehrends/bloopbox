@@ -210,6 +210,7 @@ export async function startApi(options: HarnessOptions = {}): Promise<Harness> {
     },
     stats: () => stats.snapshot(),
     resetStats: () => stats.reset(),
+    build: { version: '9.9.9', gitSha: 'abc1234', builtAt: null, sha256: null },
     systemInfo: () =>
       readSystemInfo({
         cpu,

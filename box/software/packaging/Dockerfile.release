@@ -6,9 +6,8 @@
 # Everything the Pi needs that npm can supply is resolved here, on the target
 # architecture, so the device never compiles anything and never needs a toolchain:
 #
-#   - node_modules built for linux/arm64, including the `opengpio` native addon and
-#     sharp's prebuilt libvips (a macOS `npm ci` tree carries darwin binaries and is
-#     useless on the Pi).
+#   - node_modules built for linux/arm64, including the `opengpio` native addon (a macOS
+#     `npm ci` tree carries darwin binaries and is useless on the Pi).
 #   - the `node` binary lifted straight out of this image, so the addon's
 #     NODE_MODULE_VERSION and the runtime that loads it cannot drift apart.
 #
@@ -52,7 +51,7 @@ RUN --mount=type=cache,target=/root/.npm \
 RUN test -f node_modules/opengpio/build/Release/opengpio.node \
  || { echo "FATAL: opengpio did not compile — the GPIO HAL would be unavailable on the device." >&2; exit 1; }
 RUN node -e "require('opengpio'); console.log('opengpio loads')" \
- && node -e "require('sharp'); console.log('sharp loads (baileys media)')"
+ && node --input-type=module -e "const { makeWASocket } = await import('baileys'); if (typeof makeWASocket !== 'function') throw new Error('baileys has no makeWASocket'); console.log('baileys loads')"
 
 COPY . .
 
@@ -97,12 +96,17 @@ RUN name="bloopbox-${APP_VERSION}-linux-${TARGETARCH:-arm64}" \
  && cp -r deploy/. "${root}/" \
  && cp "$(command -v node)" "${root}/node/bin/node" \
  && "${root}/node/bin/node" --version \
+ && build_sha256="$(cd "${root}" \
+      && find dist package-lock.json -type f -print0 | LC_ALL=C sort -z | xargs -0 sha256sum \
+      | sha256sum | cut -d' ' -f1)" \
+ && [ "${#build_sha256}" -eq 64 ] \
  && printf '%s\n' \
       "# Written by packaging/Dockerfile.release. Sourced by install.sh and doctor.sh," \
       "# so every value stays quoted — TARGET_OS contains spaces and parentheses." \
       "APP_VERSION='${APP_VERSION}'" \
       "GIT_SHA='${GIT_SHA}'" \
       "BUILD_DATE='${BUILD_DATE}'" \
+      "BUILD_SHA256='${build_sha256}'" \
       "NODE_VERSION='$(node --version)'" \
       "NODE_IMAGE='${NODE_IMAGE}'" \
       "TARGET_ARCH='${TARGETARCH:-arm64}'" \

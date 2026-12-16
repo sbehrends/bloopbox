@@ -60,13 +60,6 @@ The reference board's password was pasted into a chat on 2026-09-30, and the `1.
 
 ## Known gaps
 
-### The admin panel does not block while the box restarts after a save
-
-Every config save restarts the daemon. `noteRestarting()` in `public/admin/main.ts` changes the
-status line and `waitForDeviceThenReload()` polls `/api/status` every 500 ms (40 tries), but the
-page stays live meanwhile, so a parent can keep editing a panel whose server is gone. Wanted: an
-overlay that blocks the page from the save until the poll succeeds, and says so if it never does.
-
 ### Read-only mode: invisible at night, and a long tap on a blinking button gets the "oops"
 
 - **No feedback during quiet hours.** The refusal is the "oops", which silent mode suppresses, so
@@ -88,14 +81,6 @@ overlay that blocks the page from the save until the poll succeeds, and says so 
 A 440 means another device took over the link, and retrying will not help. The hardware server logs
 the detail from `wa:status`, but `onStatus` keeps only `state` and `qr`, and `GET /api/whatsapp` has
 no field for it, so a parent sees `disconnected` and nothing else.
-
-### A raw 64-hex Wi-Fi key gets through the agent, and nothing else lets it through
-
-WPA2 takes an 8–63 character passphrase or the 64-hex key itself. `deploy/net-agent.sh` passes
-exactly 64 hex characters through (`scripts/test-onboarding.sh` step 9), but everything upstream
-caps at 63: `POST /api/wifi/join` (`src/server/routes.ts`), `wifiSchema.password`
-(`src/config/schema.ts`), and the `maxlength` on the portal's and the admin panel's inputs. Accept
-`^[0-9A-Fa-f]{64}$` beside `.max(63)` in those four places.
 
 ### The setup hotspot has no fallback of its own
 
@@ -351,12 +336,19 @@ Not work, but things that could bite.
   counted toward `minRecordingMs`. If the tail annoys, trim at encode time.
 - **A default that moves is not a migration.** `mergeConfig` keeps what `/data/config.json` holds,
   so a changed default reaches only freshly set-up boxes.
-- **Baileys (`7.1.0`) is an unofficial WhatsApp surface** that can break from WhatsApp's side at any
+- **Baileys (`7.2.1`) is an unofficial WhatsApp surface** that can break from WhatsApp's side at any
   time; `legacy` (6.7.24) is the fallback. Upstream now ships near-daily releases and moves
   protocol data into `protococktail` (a caret range, so it can change under an unchanged pin on any
   fresh `npm install`). 7.1.0 adds two things worth adopting deliberately, not in passing:
   `autoConnect: false` with Baileys' own reconnect, and `useSqliteAuthState` (our file store is
-  still atomic and still read by the gate's compatibility test).
+  still atomic and still read by the gate's compatibility test). 7.2.1 was published the day it
+  was adopted (2026-12-11) and has run against no real WhatsApp session from this repo: pairing,
+  send, receive and revoke need a bench check on the reference board before a release carries it.
+- **The auth directory grows by one file per message since Baileys 7.2.0** (`message-secret-*.json`,
+  about 100 bytes of JSON in a 4 KB block, each written with an fsync). Revoke deletes the record;
+  nothing else does unless the store implements the optional `listIds(type)`, which
+  `whatsapp/authState.ts` does not. Harmless for months at toddler volumes, but it is unbounded on
+  an SD card. Implement `listIds` (or prune by age) if the directory is ever seen to matter.
 - **WhatsApp answered every connect with 405 for 28 minutes** on the reference board
   (2026-12-06, 17:21–18:49, on rc14), then accepted one with no change on the box. The lamps
   alternated between Connecting and the WhatsApp error throughout. The likely cause is the
@@ -374,8 +366,6 @@ Not work, but things that could bite.
   builds or put it behind `requireAdmin` if it ever matters.
 - **The site's entrance animations are engine-gated**: Firefox gets none, by design
   (`animation-timeline: view()` inside `@supports`).
-- **oxlint's `--rules` prints nothing** in 1.76; valid rule names are in
-  `node_modules/oxlint/configuration_schema.json`, and an unknown name is a hard config error.
 - **opengpio 2.0.2 transposes `bias` and `debounce`.** Worked around by passing no options; revisit
   if a fixed release appears.
 - **The pinned Pi OS image will go stale.** Bump `PI_OS_RELEASE`, `PI_OS_IMAGE` and `PI_OS_SHA256`

@@ -1,7 +1,8 @@
-import type { QuietHoursConfig } from '../config/schema.ts';
+import type { QuietHoursConfig, QuietSlot } from '../config/schema.ts';
 
 /**
- * Scheduled quiet hours (PRODUCT.md §7).
+ * Scheduled quiet hours (PRODUCT.md §7): up to three windows — the night and a nap or two —
+ * and the box is quiet while any enabled one is open.
  *
  * The default window is 20:00 -> 07:00, which **wraps past midnight**. That is the normal
  * case for a child's bedroom, not an edge case, so it is handled explicitly rather than
@@ -63,36 +64,48 @@ export function minutesOfDay(at: Date, timeZone: string): MinutesOfDay {
   return hours * 60 + minutes;
 }
 
+interface Window {
+  readonly start: MinutesOfDay;
+  readonly end: MinutesOfDay;
+}
+
 /**
- * Whether `at` falls inside the configured window.
- *
- * The window is half-open — `[start, end)` — so a 20:00–07:00 window is quiet at exactly
- * 20:00 and audible at exactly 07:00. Without that, a window whose start equals its end
- * would be ambiguous; here it means "never quiet".
+ * The enabled slots, parsed. A slot whose start equals its end is dropped: the window is
+ * half-open — `[start, end)` — so such a window would be ambiguous; here it means "never quiet".
  */
-export function isWithinQuietHours(config: QuietHoursConfig, at: Date): boolean {
-  if (!config.enabled) return false;
+function openWindows(config: QuietHoursConfig): Window[] {
+  return config.slots
+    .filter((slot: QuietSlot) => slot.enabled)
+    .map((slot) => ({ start: parseTimeOfDay(slot.startTime), end: parseTimeOfDay(slot.endTime) }))
+    .filter((window) => window.start !== window.end);
+}
 
-  const start = parseTimeOfDay(config.startTime);
-  const end = parseTimeOfDay(config.endTime);
-  const now = minutesOfDay(at, config.timezone);
-
-  if (start === end) return false;
-
-  if (start < end) {
-    // Same-day window, e.g. 13:00 -> 15:00.
-    return now >= start && now < end;
-  }
-
+function windowContains({ start, end }: Window, now: MinutesOfDay): boolean {
+  // Same-day window, e.g. 13:00 -> 15:00.
+  if (start < end) return now >= start && now < end;
   // Wraps midnight, e.g. 20:00 -> 07:00: quiet late tonight OR early tomorrow.
   return now >= start || now < end;
 }
 
-const MS_PER_MINUTE = 60 * 1000;
-const MS_PER_DAY = 24 * 60 * MS_PER_MINUTE;
+function anyContains(windows: readonly Window[], now: MinutesOfDay): boolean {
+  return windows.some((window) => windowContains(window, now));
+}
 
 /**
- * Milliseconds until the window's state next flips, so a scheduler can sleep exactly that
+ * Whether `at` falls inside any enabled window.
+ *
+ * Each window is half-open, so a 20:00–07:00 window is quiet at exactly 20:00 and audible at
+ * exactly 07:00.
+ */
+export function isWithinQuietHours(config: QuietHoursConfig, at: Date): boolean {
+  return anyContains(openWindows(config), minutesOfDay(at, config.timezone));
+}
+
+const MS_PER_MINUTE = 60 * 1000;
+const MINUTES_PER_DAY = 24 * 60;
+
+/**
+ * Milliseconds until quiet hours next start or end, so a scheduler can sleep exactly that
  * long instead of polling every minute.
  *
  * Milliseconds, not minutes, because `at` is almost never on a minute boundary: counting whole
@@ -106,18 +119,25 @@ const MS_PER_DAY = 24 * 60 * MS_PER_MINUTE;
  * a year, an hour late, self-correcting, versus a timer per minute forever.
  */
 export function msUntilNextTransition(config: QuietHoursConfig, at: Date): number | null {
-  if (!config.enabled) return null;
-
-  const start = parseTimeOfDay(config.startTime);
-  const end = parseTimeOfDay(config.endTime);
-  if (start === end) return null;
-
+  const windows = openWindows(config);
   const now = minutesOfDay(at, config.timezone);
-  const target = isWithinQuietHours(config, at) ? end : start;
+  const quietNow = anyContains(windows, now);
   // Modulo twice so an instant before 1970 still yields a positive offset into its minute.
   const intoMinute = ((at.getTime() % MS_PER_MINUTE) + MS_PER_MINUTE) % MS_PER_MINUTE;
 
-  const delta = (target - now) * MS_PER_MINUTE - intoMinute;
-  // A non-positive delta means the boundary is tomorrow.
-  return delta > 0 ? delta : delta + MS_PER_DAY;
+  /*
+   * Only a boundary where the union changes counts: slots may overlap or touch (a nap ending
+   * as another begins), and waking at a boundary that changes nothing would be harmless but
+   * would report a transition that is not one. A boundary at the current minute has already
+   * happened, so its next occurrence is a day away.
+   */
+  const ahead = windows
+    .flatMap(({ start, end }) => [start, end])
+    .map((boundary) => ((boundary - now + MINUTES_PER_DAY - 1) % MINUTES_PER_DAY) + 1)
+    .toSorted((a, b) => a - b);
+  const next = ahead.find(
+    (minutes) => anyContains(windows, (now + minutes) % MINUTES_PER_DAY) !== quietNow,
+  );
+  // None at all: no window, or windows that together cover the whole day.
+  return next === undefined ? null : next * MS_PER_MINUTE - intoMinute;
 }

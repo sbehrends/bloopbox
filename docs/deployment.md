@@ -42,12 +42,12 @@ The tarball (~58 MB) carries:
 | Contents                         | Why it is in there                                                                                                                      |
 | -------------------------------- | --------------------------------------------------------------------------------------------------------------------------------------- |
 | `dist/`                          | Compiled server, the browser UIs, and the generated cue WAVs                                                                            |
-| `node_modules/`                  | Built **for arm64**, including the compiled `opengpio` addon and sharp's prebuilt libvips. A macOS `npm ci` tree is the wrong platform. |
+| `node_modules/`                  | Built **for arm64**, including the compiled `opengpio` addon. A macOS `npm ci` tree is the wrong platform. |
 | `node/bin/node`                  | The runtime, lifted out of the build image so the native addon's ABI and the runtime that loads it cannot disagree                      |
 | `package.json`                   | Not optional: without `"type": "module"` beside `dist/`, node rejects every import in it                                                |
 | `config.default.json`            | What the daemon falls back to, resolved relative to `dist/`                                                                             |
 | `deploy/`, flattened             | `install.sh`, the operational scripts, the systemd units and `environment.example`                                                      |
-| `release.env`                    | Version, git SHA, build date and Node version, which `install.sh` and `bloopbox-doctor` print                                            |
+| `release.env`                    | Version, git SHA, build date, Node version and `BUILD_SHA256` (a SHA-256 over `dist/` and `package-lock.json`, in name order), which `install.sh`, `bloopbox-doctor` and the admin panel show (the version in its footer, the rest under Device health) |
 
 On an Apple Silicon or arm64 Linux host this is a native build. On x86 it runs under QEMU —
 correct but slow — and needs `docker run --privileged --rm tonistiigi/binfmt --install arm64`

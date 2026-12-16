@@ -43,6 +43,7 @@ import {
 import { StatsStore } from '../stats/statsStore.ts';
 import { requestPowerAction, type PowerAction } from '../system/power.ts';
 import { readSshAccess } from '../system/sshAccess.ts';
+import { INSTALL_ROOT, readBuildInfo } from '../system/buildInfo.ts';
 import { CpuUsageTracker, readSystemInfo, type StorageTarget } from '../system/systemInfo.ts';
 import { portalRedirectTarget, shouldRedirectToPortal } from '../server/captivePortal.ts';
 import { registerBridgeNamespace, type BridgeLink } from '../server/bridgeLink.ts';
@@ -141,6 +142,20 @@ const BOOT_ANIMATION_MS = 2600;
 
 /** Owns the way out — signals, crashes and config-save restarts alike. */
 const lifecycle = new Shutdown({ log });
+
+/** Fire-and-forget: the supervisor asks again on a later tick, so a failed write is not retried here. */
+function askNetworkAgent(action: NetAction): void {
+  void (async (): Promise<void> => {
+    const written = await requestNetAction(action);
+    if (written) {
+      netLog.info({ action }, 'asked the network agent');
+    } else {
+      // The supervisor will ask again on a later tick; on a dev machine there is no agent
+      // and no request directory, which is exactly this path and is not a problem.
+      netLog.debug({ action }, 'could not write a network request');
+    }
+  })();
+}
 
 async function main(): Promise<void> {
   lifecycle.installHandlers();
@@ -402,6 +417,7 @@ async function main(): Promise<void> {
       await stats.reset();
     },
     systemInfo: async () => readSystemInfo({ cpu: cpuUsage, storage: STORAGE_TARGETS }),
+    build: readBuildInfo(INSTALL_ROOT),
     requestPower: async (action: PowerAction) => {
       /*
        * Flushed before the machine is asked to go away, not after: the store coalesces writes
@@ -578,19 +594,6 @@ async function main(): Promise<void> {
     hasTargetNetwork: config.current.wifi.ssid.length > 0,
   });
 
-  const ask = (action: NetAction): void => {
-    void (async (): Promise<void> => {
-      const written = await requestNetAction(action);
-      if (written) {
-        netLog.info({ action }, 'asked the network agent');
-      } else {
-        // The supervisor will ask again on a later tick; on a dev machine there is no agent
-        // and no request directory, which is exactly this path and is not a problem.
-        netLog.debug({ action }, 'could not write a network request');
-      }
-    })();
-  };
-
   const netWatcher = new NetStateWatcher({
     onWifiDownChange: (down) => {
       wifiObserved = down;
@@ -614,7 +617,7 @@ async function main(): Promise<void> {
       }
 
       const intent = supervisor.observe(observation, Date.now());
-      if (intent !== NetworkIntent.None) ask(intent);
+      if (intent !== NetworkIntent.None) askNetworkAgent(intent);
     },
     onAgentHealthChange: (healthy) => {
       if (healthy) {

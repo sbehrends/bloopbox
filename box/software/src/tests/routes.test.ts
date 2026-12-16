@@ -419,6 +419,34 @@ describe('POST /wifi/join', () => {
     expect(api.joins).toEqual([]);
   });
 
+  it('accepts a raw 64-hex WPA2 key', async () => {
+    api = await startApi({ configured: false });
+    const key = '0123456789abcdefABCDEF0123456789abcdefABCDEF0123456789abcdefABCD';
+    expect(key).toHaveLength(64);
+    const response = await send(api, 'POST', '/api/wifi/join', {
+      ssid: 'Casa',
+      psk: key,
+      adminPassword: 'a good password',
+    });
+    expect(response.status).toBe(200);
+    expect(api.config.current.wifi.password).toBe(key);
+    expect(api.joins).toEqual([{ ssid: 'Casa', psk: key }]);
+  });
+
+  it.each([
+    ['64 characters that are not all hex', 'g'.repeat(64)],
+    ['65 hex characters', 'a'.repeat(65)],
+  ])('rejects %s', async (_label, psk) => {
+    api = await startApi({ configured: false });
+    const response = await send(api, 'POST', '/api/wifi/join', {
+      ssid: 'Casa',
+      psk,
+      adminPassword: 'a good password',
+    });
+    expect(response.status).toBe(400);
+    expect(api.joins).toEqual([]);
+  });
+
   it('requires an ssid', async () => {
     api = await startApi({ configured: false });
     const response = await send(api, 'POST', '/api/wifi/join', { psk: 'psk12345' });

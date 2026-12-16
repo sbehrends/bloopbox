@@ -49,7 +49,7 @@ RuntimeDirectoryMode=0750
 RuntimeDirectoryPreserve=yes
 Environment=TMPDIR=/run/bloopbox-tmp
 
-# Baileys plus sharp is the heavier of the two processes. Also what actually bounds
+# Baileys is the heavier of the two processes. Also what actually bounds
 # /run/bloopbox above — see bloopbox-hardware.service — and, like there, unenforced unless
 # the memory cgroup controller has been turned on (deploy/install.sh's cmdline.txt step).
 MemoryHigh=192M

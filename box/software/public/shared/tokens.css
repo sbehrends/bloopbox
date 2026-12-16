@@ -45,6 +45,8 @@
   --on-danger: #ffffff;
   --focus: var(--brand-teal);
   --shadow: 0 1px 2px rgb(26 43 72 / 6%), 0 10px 24px -14px rgb(26 43 72 / 22%);
+  /* Behind a blocking overlay: the page shows through, too faint to read as still usable. */
+  --scrim: rgb(247 244 239 / 88%);
 
   /* ---- 3. button channels ---- */
   /* Button 1 left, 2 centre, 3 right — the order the three buttons run in the logo mark, so the
@@ -136,6 +138,7 @@
     --danger-deep: #c96a60;
     --on-danger: var(--brand-navy);
     --shadow: 0 1px 2px rgb(0 0 0 / 30%), 0 10px 24px -14px rgb(0 0 0 / 60%);
+    --scrim: rgb(19 26 44 / 88%);
   }
 }
 

@@ -205,7 +205,7 @@ step "checking the target"
 if [[ -f "${SOURCE_DIR}/release.env" ]]; then
   # shellcheck disable=SC1091
   source "${SOURCE_DIR}/release.env"
-  info "release ${APP_VERSION:-?} (${GIT_SHA:-?}) built ${BUILD_DATE:-?}"
+  info "release ${APP_VERSION:-?} (${GIT_SHA:-?}) built ${BUILD_DATE:-?}, sha256 ${BUILD_SHA256:-?}"
   info "bundled node ${NODE_VERSION:-?} for ${TARGET_ARCH:-?}"
 else
   warn "no release.env — is this an unpacked release tarball?"

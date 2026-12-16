@@ -160,10 +160,10 @@ The codes rotate every 20 seconds and the panel keeps up on its own.
 
 ### Assigning the three buttons
 
-Under **Contacts**, give each button a name and a target: a **phone number** with its country code
-(a number with a national trunk prefix and no country code is rejected rather than guessed at,
-because a guess could reach a stranger), or a **group**, chosen from a picker fed by the linked
-account. Assigning a group means everyone in it can send to the child and hears what the child
+Under **Contacts**, give each button a name, then choose what it reaches: a **Person**, by their phone
+number with its country code (a number with a national trunk prefix and no country code is rejected rather than
+guessed at, because a guess could reach a stranger), or a **Group**, found by typing part
+of its name among the linked account's groups. Assigning a group means everyone in it can send to the child and hears what the child
 sends.
 
 Only the assigned targets can reach the device. Unknown numbers, unassigned groups, status
@@ -198,7 +198,8 @@ is the full behaviour, and
 
 Holding **buttons 1 and 3 together for three seconds** toggles silent mode, confirmed by one slow
 left-to-right chase; after that a silent box looks exactly like an audible one. It can also be
-scheduled under **Quiet hours** (off until you switch it on and pick a timezone). Silent mode
+scheduled under **Quiet hours**: up to three quiet times, such as the night and a nap, each
+switched on separately (off until you switch one on and pick a timezone). Silent mode
 suppresses the cue noises, never the playback of a voice note.
 [`docs/PRODUCT.md` §7](./docs/PRODUCT.md#7-audio-cues-and-silence) has the details.
 

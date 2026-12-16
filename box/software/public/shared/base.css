@@ -338,6 +338,20 @@ select {
   font-size: var(--text-base);
 }
 
+/* iOS Safari draws a time field at its own intrinsic width, wider than a narrow card, and
+   centres the value. Without its native appearance it takes the width above, and the picker
+   still opens on tap. */
+input[type='time'] {
+  -webkit-appearance: none;
+  appearance: none;
+  min-width: 0;
+  text-align: left;
+}
+
+input[type='time']::-webkit-date-and-time-value {
+  text-align: left;
+}
+
 input[type='checkbox'] {
   width: 1.25rem;
   height: 1.25rem;

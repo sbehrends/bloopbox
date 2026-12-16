@@ -48,7 +48,8 @@ Linting is `oxlint` + `oxlint-tsgolint`, type-aware via `options.typeAware` in `
 
 - oxlint does **not** implement every typescript-eslint rule, and an unknown rule name is a hard
   config parse error. Valid names are in `node_modules/oxlint/configuration_schema.json`
-  (`definitions.DummyRuleMap`); `oxlint --rules` prints nothing in 1.76.
+  (`definitions.DummyRuleMap`); `oxlint --rules` lists every rule and whether it is enabled (it
+  printed nothing in 1.76).
 - `pedantic` is **off** on purpose (it fired constantly and trained us to ignore the output). Enable
   curated type-aware rules explicitly instead.
 - `switch-exhaustiveness-check`: handle `undefined` as a `case`, not inside `default`.
@@ -161,7 +162,7 @@ Direction and locked decisions in [`docs/BRAND.md`](../../docs/BRAND.md).
 
 ## Baileys 7 notes
 
-Pinned to `7.1.0` exactly; only a human bumps it. `ws` is held at `^8.23.1` by `overrides` in
+Pinned to `7.2.1` exactly; only a human bumps it. `ws` is held at `^8.23.1` by `overrides` in
 `package.json` for the production audit — drop it once `engine.io-client` allows 8.23. Lifecycle reasoning:
 [`docs/architecture.md` § The WhatsApp connection](../../docs/architecture.md#the-whatsapp-connection).
 

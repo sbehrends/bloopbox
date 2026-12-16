@@ -32,6 +32,48 @@
   color: var(--text);
 }
 
+/* The button's name on the left, Clear on the right: removing a contact is an aside to the row,
+   not a control with the weight of Save. */
+.contact-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+/* Phone or group, side by side: the first decision on a row, so it reads as one control. */
+.kind-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-2);
+  /* The width of the fields below it, so the row reads as one column on a wide screen. */
+  max-width: 22rem;
+  margin-bottom: var(--space-3);
+}
+
+.kind-switch .choice {
+  justify-content: center;
+  text-align: center;
+}
+
+.group-list {
+  display: grid;
+  gap: var(--space-2);
+  max-width: 22rem;
+}
+
+.group-list .choice:disabled .choice-meta {
+  color: var(--muted);
+}
+
+.contact-note:empty {
+  display: none;
+}
+
+.portrait-link {
+  margin-top: var(--space-5);
+}
+
 .pairing h3 {
   margin: var(--space-5) 0 var(--space-1);
   font-size: var(--text-base);
@@ -49,6 +91,58 @@
 .wa-section > h3:first-child {
   margin-top: 0;
   font-size: var(--text-base);
+}
+
+/* ---- quiet hours ---- */
+
+/* Three rows, always: a filled one reads as a sentence, an empty one as a dashed space waiting
+   for Add, so the limit of three is visible before anyone reaches it. */
+.quiet-slots {
+  margin-bottom: var(--space-4);
+}
+
+.quiet-slot {
+  padding: var(--space-3) var(--space-4) var(--space-4);
+  margin-bottom: var(--space-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-md);
+}
+
+.quiet-slot.is-empty {
+  border-style: dashed;
+}
+
+.quiet-slot.is-empty .quiet-slot-head,
+.quiet-slot.is-editing .quiet-slot-head {
+  margin-bottom: var(--space-2);
+}
+
+.quiet-slot.is-empty h3 {
+  color: var(--muted);
+}
+
+/* The name on the left, Edit and Remove on the right, as on a contact row. */
+.quiet-slot-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+
+.quiet-slot h3 {
+  margin: 0;
+  color: var(--text);
+  font-size: var(--text-base);
+}
+
+.quiet-slot-summary {
+  margin: var(--space-1) 0 var(--space-2);
+  font-family: var(--font-display);
+  font-size: var(--text-lg);
+}
+
+.quiet-slot .field-hint.is-bad:empty {
+  display: none;
 }
 
 /* ---- collapsible card ---- */
@@ -195,6 +289,11 @@ button.danger:active:not(:disabled) {
   letter-spacing: 0.16em;
 }
 
+/* A save button straight after a checkbox row gets the same breathing room a .field gives it. */
+.checkbox + button {
+  margin-top: var(--space-3);
+}
+
 /* ---- activity and device health ---- */
 
 /* A label/value pair. Shared by the activity totals and the health readout because they are
@@ -220,11 +319,28 @@ button.danger:active:not(:disabled) {
   color: var(--muted);
 }
 
-/* Tabular figures so a value that ticks on the refresh does not shuffle the column beside it. */
+/* Tabular figures so a value that ticks on the refresh does not shuffle the column beside it.
+   min-width and the wrap let a long value (the build SHA-256) break instead of widening the card. */
 .readout-value {
+  min-width: 0;
   color: var(--text);
   font-variant-numeric: tabular-nums;
   text-align: right;
+  overflow-wrap: anywhere;
+}
+
+/* A value too long for one column, such as the build's SHA-256, takes the whole row. */
+.readout-wide {
+  grid-column: 1 / -1;
+}
+
+.readout-wide .readout-label {
+  white-space: nowrap;
+}
+
+.readout-wide .readout-value {
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
 }
 
 /* The activity rows reuse .contact for the channel stripe, but they are a readout rather than
@@ -253,4 +369,90 @@ button.danger:active:not(:disabled) {
 /* The one thing on the health card that is a problem rather than a reading. */
 .field-hint.is-bad {
   color: var(--danger);
+}
+
+/* ---- restart overlay ---- */
+
+/* Covers the panel while a save restarts the box (restartOverlay.ts). Above everything, and the
+   page under it is inert, so nothing behind can be edited against a server that is gone. */
+.restart-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  background: var(--scrim);
+}
+
+.restart-panel {
+  max-width: 26rem;
+  padding: var(--space-6);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-lg);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  text-align: center;
+}
+
+.restart-panel h2 {
+  margin: var(--space-3) 0 var(--space-2);
+  color: var(--text);
+  font-size: var(--text-lg);
+  text-transform: none;
+  letter-spacing: var(--tracking-display);
+}
+
+.restart-panel p {
+  margin: 0 0 var(--space-4);
+  color: var(--muted);
+}
+
+.restart-spinner {
+  width: 2.5rem;
+  height: 2.5rem;
+  margin: 0 auto;
+  border: 4px solid var(--border);
+  border-top-color: var(--accent-ink);
+  border-radius: var(--radius-pill);
+  animation: restart-spin 0.9s linear infinite;
+}
+
+@keyframes restart-spin {
+  to {
+    transform: rotate(1turn);
+  }
+}
+
+/* Reduced motion zeroes --dur, but this animation is not on a token: stop it outright. */
+@media (prefers-reduced-motion: reduce) {
+  .restart-spinner {
+    animation: none;
+  }
+}
+
+/* ---- the footer: help links and the release ---- */
+
+.page-foot {
+  display: grid;
+  gap: var(--space-3);
+  justify-items: center;
+  margin: var(--space-8) 0 var(--space-4);
+  text-align: center;
+}
+
+.page-links {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2) var(--space-6);
+  margin: 0;
+  font-size: var(--text-sm);
+}
+
+/* What a parent reads out when asking for help: quiet, but selectable and never truncated. */
+.build-line {
+  margin: 0;
+  color: var(--muted);
+  font-size: var(--text-xs);
 }

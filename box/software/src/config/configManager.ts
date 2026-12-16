@@ -4,8 +4,11 @@ import { dirname, resolve } from 'node:path';
 import { SerialQueue, writeFileAtomic } from './atomicWrite.ts';
 import {
   configSchema,
+  duplicateTargets,
+  parseTarget,
   type ButtonTimings,
   type ContactConfig,
+  type ContactTargetView,
   type DeviceConfig,
 } from './schema.ts';
 
@@ -47,6 +50,11 @@ export type ConfigManagerOptions = {
   readonly configPath?: string;
   readonly templatePath?: string;
 };
+
+/** The chat an enabled contact reaches, or undefined. */
+function jidOf(contact: ContactTargetView): string | undefined {
+  return contact.enabled ? parseTarget(contact.target)?.jid : undefined;
+}
 
 /**
  * Deliberately not an EventEmitter.
@@ -154,6 +162,23 @@ export class ConfigManager {
     const parsed = configSchema.safeParse(candidate);
     if (!parsed.success) {
       throw new ConfigValidationError(parsed.error);
+    }
+    // Here and not in the schema, so a file that already breaks it still loads; see the helper.
+    // Only a duplicate this write adds is refused: a box whose file already has one must still
+    // save its Wi-Fi from the portal, where nothing can show or fix the contacts. A duplicate is
+    // inherited only if that button was one already, on the same person or group.
+    const before = this.current.contacts;
+    const wasDuplicate = duplicateTargets(before);
+    const duplicates = [...duplicateTargets(parsed.data.contacts)].filter(
+      ([key]) => !wasDuplicate.has(key) || jidOf(before[key]) !== jidOf(parsed.data.contacts[key]),
+    );
+    if (duplicates.length > 0) {
+      throw new ConfigValidationError({
+        issues: duplicates.map(([key, first]) => ({
+          path: ['contacts', key, 'target'],
+          message: `already assigned to ${first}; one button, one contact or group`,
+        })),
+      });
     }
 
     await writeFileAtomic(this.#configPath, `${JSON.stringify(parsed.data, null, 2)}\n`);
@@ -272,10 +297,9 @@ export function mergeConfig(base: DeviceConfig, patch: ConfigPatch): DeviceConfi
       maxRecordingSeconds: pick(patch.audio?.maxRecordingSeconds, base.audio.maxRecordingSeconds),
     },
     quietHours: {
-      enabled: pick(patch.quietHours?.enabled, base.quietHours.enabled),
-      startTime: pick(patch.quietHours?.startTime, base.quietHours.startTime),
-      endTime: pick(patch.quietHours?.endTime, base.quietHours.endTime),
       timezone: pick(patch.quietHours?.timezone, base.quietHours.timezone),
+      // Replaced whole, never merged by index: the panel always sends every slot it shows.
+      slots: pick(patch.quietHours?.slots, base.quietHours.slots),
     },
     buttons: mergeButtons(patch.buttons, base.buttons),
     whatsapp: {

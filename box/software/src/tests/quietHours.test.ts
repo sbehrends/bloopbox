@@ -5,7 +5,7 @@ import {
   msUntilNextTransition,
   parseTimeOfDay,
 } from '../core/quietHours.ts';
-import type { QuietHoursConfig } from '../config/schema.ts';
+import type { QuietHoursConfig, QuietSlot } from '../config/schema.ts';
 
 /**
  * Builds a **UTC** instant for a given hour/minute. The date itself is irrelevant.
@@ -20,18 +20,16 @@ function at(hour: number, minute = 0, second = 0): Date {
 
 const MINUTE = 60 * 1000;
 
-const overnight: QuietHoursConfig = {
-  enabled: true,
-  startTime: '20:00',
-  endTime: '07:00',
-  timezone: 'UTC',
-};
-const daytime: QuietHoursConfig = {
-  enabled: true,
-  startTime: '13:00',
-  endTime: '15:00',
-  timezone: 'UTC',
-};
+function window(startTime: string, endTime: string, enabled = true): QuietSlot {
+  return { enabled, startTime, endTime };
+}
+
+function schedule(...slots: QuietSlot[]): QuietHoursConfig {
+  return { timezone: 'UTC', slots };
+}
+
+const overnight = schedule(window('20:00', '07:00'));
+const daytime = schedule(window('13:00', '15:00'));
 
 describe('parseTimeOfDay', () => {
   it('converts HH:MM to minutes since midnight', () => {
@@ -75,12 +73,12 @@ describe('isWithinQuietHours — same-day window', () => {
 
 describe('isWithinQuietHours — degenerate cases', () => {
   it('is never quiet when disabled, whatever the window says', () => {
-    const disabled: QuietHoursConfig = { ...overnight, enabled: false };
+    const disabled = schedule(window('20:00', '07:00', false));
     expect(isWithinQuietHours(disabled, at(23, 0))).toBe(false);
   });
 
   it('treats an empty window (start === end) as never quiet, not always', () => {
-    const empty: QuietHoursConfig = { ...overnight, endTime: '20:00' };
+    const empty = schedule(window('20:00', '20:00'));
     expect(isWithinQuietHours(empty, at(20, 0))).toBe(false);
     expect(isWithinQuietHours(empty, at(3, 0))).toBe(false);
   });
@@ -125,10 +123,53 @@ describe('msUntilNextTransition', () => {
   });
 
   it('returns null when there is no schedule to wait for', () => {
-    expect(msUntilNextTransition({ ...overnight, enabled: false }, at(12))).toBeNull();
-    expect(
-      msUntilNextTransition({ ...overnight, startTime: '09:00', endTime: '09:00' }, at(12)),
-    ).toBeNull();
+    expect(msUntilNextTransition(schedule(), at(12))).toBeNull();
+    expect(msUntilNextTransition(schedule(window('20:00', '07:00', false)), at(12))).toBeNull();
+    expect(msUntilNextTransition(schedule(window('09:00', '09:00')), at(12))).toBeNull();
+  });
+});
+
+/*
+ * Several windows exist for naps: the night and one or two in the day, read in one zone. The box
+ * is quiet while any enabled one is open, so a timer only matters where that answer changes.
+ */
+describe('several windows — the night and a nap', () => {
+  const nightAndNap = schedule(window('20:00', '07:00'), window('13:00', '15:00'));
+
+  it('is quiet inside either window and audible between them', () => {
+    expect(isWithinQuietHours(nightAndNap, at(3, 0))).toBe(true);
+    expect(isWithinQuietHours(nightAndNap, at(14, 0))).toBe(true);
+    expect(isWithinQuietHours(nightAndNap, at(10, 0))).toBe(false);
+    expect(isWithinQuietHours(nightAndNap, at(17, 0))).toBe(false);
+  });
+
+  it('ignores a disabled window', () => {
+    const napOff = schedule(window('20:00', '07:00'), window('13:00', '15:00', false));
+    expect(isWithinQuietHours(napOff, at(14, 0))).toBe(false);
+    expect(msUntilNextTransition(napOff, at(10, 0))).toBe(600 * MINUTE);
+  });
+
+  it('counts down to the nearest boundary of any window', () => {
+    // 10:00 -> the nap at 13:00; 14:00 -> its end at 15:00; 16:00 -> the night at 20:00.
+    expect(msUntilNextTransition(nightAndNap, at(10, 0))).toBe(180 * MINUTE);
+    expect(msUntilNextTransition(nightAndNap, at(14, 0))).toBe(60 * MINUTE);
+    expect(msUntilNextTransition(nightAndNap, at(16, 0))).toBe(240 * MINUTE);
+  });
+
+  it('skips a boundary that changes nothing, where windows overlap or touch', () => {
+    // 13:00-15:00 and 14:00-16:00 overlap: quiet from 13:00 to 16:00 without a break.
+    const overlapping = schedule(window('13:00', '15:00'), window('14:00', '16:00'));
+    expect(msUntilNextTransition(overlapping, at(13, 30))).toBe(150 * MINUTE);
+    // One ends as the next begins: 15:00 is not a transition either.
+    const touching = schedule(window('13:00', '15:00'), window('15:00', '16:00'));
+    expect(isWithinQuietHours(touching, at(15, 0))).toBe(true);
+    expect(msUntilNextTransition(touching, at(14, 0))).toBe(120 * MINUTE);
+  });
+
+  it('has nothing to wait for when the windows cover the whole day', () => {
+    const allDay = schedule(window('20:00', '07:00'), window('07:00', '20:00'));
+    expect(isWithinQuietHours(allDay, at(12, 0))).toBe(true);
+    expect(msUntilNextTransition(allDay, at(12, 0))).toBeNull();
   });
 });
 

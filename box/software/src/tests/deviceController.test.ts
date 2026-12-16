@@ -342,6 +342,18 @@ describe('the resume window', () => {
   });
 });
 
+/** Queues one note on button 0 and waits for its lamp to be lit. */
+function queueNote(id = 'm-block'): string {
+  const path = join(workDir, `${id}.ogg`);
+  controller.handleIncoming(0, {
+    messageId: id,
+    path,
+    receivedAt: Date.now(),
+    durationMs: 1400,
+  });
+  return path;
+}
+
 /**
  * A button with notes waiting takes no message until they have been heard (PRODUCT.md §1).
  *
@@ -349,18 +361,6 @@ describe('the resume window', () => {
  * child actually gets — no microphone, no send, and the "oops" that says so.
  */
 describe('holds on a button with notes waiting [D-03]', () => {
-  /** Queues one note on button 0 and waits for its lamp to be lit. */
-  function queueNote(id = 'm-block'): string {
-    const path = join(workDir, `${id}.ogg`);
-    controller.handleIncoming(0, {
-      messageId: id,
-      path,
-      receivedAt: Date.now(),
-      durationMs: 1400,
-    });
-    return path;
-  }
-
   it('opens no microphone and sends nothing', async () => {
     const start = vi.spyOn(hal, 'startRecording');
     queueNote();
@@ -489,32 +489,32 @@ describe('taps', () => {
   });
 });
 
+/** Queues a note on button 0, taps it, and holds playback open until the returned call. */
+async function startPlayback(): Promise<() => Promise<void>> {
+  hal.holdPlayback = true;
+  controller.handleIncoming(0, {
+    messageId: 'm-playing',
+    path: join(workDir, 'm-playing.ogg'),
+    receivedAt: Date.now(),
+    durationMs: 5000,
+  });
+
+  await press(0, 300);
+  await waitFor(() => controller.state.playing === 0, 'playback to start');
+  hal.clearHistory();
+
+  return async () => {
+    hal.finishPlayback();
+    await waitFor(() => controller.state.playing === null, 'playback to finish');
+  };
+}
+
 /**
  * While a note plays, the other buttons wait for it. The speaker is centimetres from the
  * microphone and cues share its output, so a bip, an "oops" or an open capture would all land
  * on top of the message the child is listening to.
  */
 describe('while a note is playing [D-05] [D-07]', () => {
-  /** Queues a note on button 0, taps it, and holds playback open until the returned call. */
-  async function startPlayback(): Promise<() => Promise<void>> {
-    hal.holdPlayback = true;
-    controller.handleIncoming(0, {
-      messageId: 'm-playing',
-      path: join(workDir, 'm-playing.ogg'),
-      receivedAt: Date.now(),
-      durationMs: 5000,
-    });
-
-    await press(0, 300);
-    await waitFor(() => controller.state.playing === 0, 'playback to start');
-    hal.clearHistory();
-
-    return async () => {
-      hal.finishPlayback();
-      await waitFor(() => controller.state.playing === null, 'playback to finish');
-    };
-  }
-
   it('ignores a hold on another button: no bip, no microphone, no send', async () => {
     const start = vi.spyOn(hal, 'startRecording');
     const finish = await startPlayback();
@@ -667,6 +667,17 @@ describe('while a note is playing [D-05] [D-07]', () => {
   });
 });
 
+const deliverNote = (index: 0 | 1 | 2, messageId: string): void => {
+  controller.handleIncoming(index, {
+    messageId,
+    path: join(workDir, `${messageId}.ogg`),
+    receivedAt: Date.now(),
+    durationMs: 1400,
+  });
+};
+
+const chimes = (): number => hal.cueSequence().filter((cue) => cue === AudioCue.Notify).length;
+
 describe('receiving', () => {
   it('lights the button immediately and chimes, without waiting on audio [D-15]', () => {
     controller.handleIncoming(1, {
@@ -682,16 +693,6 @@ describe('receiving', () => {
   });
 
   describe('while the child is recording [D-17]', () => {
-    const arrive = (index: 0 | 1 | 2, messageId: string): void => {
-      controller.handleIncoming(index, {
-        messageId,
-        path: join(workDir, `${messageId}.ogg`),
-        receivedAt: Date.now(),
-        durationMs: 1400,
-      });
-    };
-    const chimes = (): number => hal.cueSequence().filter((cue) => cue === AudioCue.Notify).length;
-
     it('lights the button but does not chime into the open microphone', async () => {
       // Speaker and microphone are centimetres apart: a chime now is in the child's message.
       hal.fixedDurationMs = 3000;
@@ -699,7 +700,7 @@ describe('receiving', () => {
       await vi.advanceTimersByTimeAsync(RECORD_THRESHOLD_MS + 50);
       expect(hal.activeRecordings.size).toBe(1);
 
-      arrive(1, 'during-take');
+      deliverNote(1, 'during-take');
       await flush();
       expect(controller.state.unreadCount(1)).toBe(1);
       expect(chimes()).toBe(0);
@@ -718,7 +719,7 @@ describe('receiving', () => {
       await vi.advanceTimersByTimeAsync(RECORD_THRESHOLD_MS + 10);
       expect(hal.cueSequence()).toEqual([AudioCue.Pop]);
 
-      arrive(2, 'during-bip');
+      deliverNote(2, 'during-bip');
       await flush();
       expect(chimes()).toBe(0);
       cues.release();
@@ -732,7 +733,7 @@ describe('receiving', () => {
       hal.releaseButton(0);
       await vi.advanceTimersByTimeAsync(RESUME_GRACE_MS / 2);
 
-      arrive(1, 'in-window');
+      deliverNote(1, 'in-window');
       await flush();
       expect(controller.state.unreadCount(1)).toBe(1);
       expect(chimes()).toBe(0);
@@ -743,7 +744,7 @@ describe('receiving', () => {
       await press(0, HOLD_MS);
       await waitFor(() => sent.length > 0, 'the take to be sent');
 
-      arrive(1, 'after-take');
+      deliverNote(1, 'after-take');
       await waitFor(() => chimes() === 1, 'the chime');
       expect(hal.cueSequence().at(-1)).toBe(AudioCue.Notify);
     });
@@ -886,14 +887,14 @@ describe('receiving', () => {
   });
 });
 
-describe('a note deleted for everyone', () => {
-  async function arrive(index: 0 | 1 | 2, messageId: string): Promise<string> {
-    const path = join(workDir, `wa-${String(index)}-${messageId}.ogg`);
-    await writeFile(path, 'ogg');
-    controller.handleIncoming(index, { messageId, path, receivedAt: Date.now(), durationMs: 900 });
-    return path;
-  }
+async function arrive(index: 0 | 1 | 2, messageId: string): Promise<string> {
+  const path = join(workDir, `wa-${String(index)}-${messageId}.ogg`);
+  await writeFile(path, 'ogg');
+  controller.handleIncoming(index, { messageId, path, receivedAt: Date.now(), durationMs: 900 });
+  return path;
+}
 
+describe('a note deleted for everyone', () => {
   it('comes off its button and off the card, and the lamp follows the queue', async () => {
     const kept = await arrive(1, 'KEEP');
     const revoked = await arrive(1, 'GONE');
@@ -971,6 +972,28 @@ describe('boot announcement [D-15]', () => {
   });
 });
 
+async function withQuietHours(now: Date, awaitClockSync = false): Promise<DeviceController> {
+  await controller.dispose();
+  await config.update({
+    quietHours: {
+      timezone: 'UTC',
+      slots: [{ enabled: true, startTime: '20:00', endTime: '07:00' }],
+    },
+  });
+  vi.setSystemTime(now);
+  // Standing in for the restart a config save triggers.
+  const rebuilt = new DeviceController({
+    hal,
+    config,
+    deleteFile,
+    send: () => Promise.resolve(),
+    awaitClockSync,
+  });
+  rebuilt.setStatus(DeviceStatus.Ready);
+  await rebuilt.start();
+  return rebuilt;
+}
+
 describe('silent mode', () => {
   it('suppresses record cues but still plays voice notes', async () => {
     controller.state.setManualSilent(true);
@@ -1009,24 +1032,6 @@ describe('silent mode', () => {
    * through `quietHours.timezone`, a local-time fixture would put the window an offset away
    * on every machine but Greenwich.
    */
-  async function withQuietHours(now: Date, awaitClockSync = false): Promise<DeviceController> {
-    await controller.dispose();
-    await config.update({
-      quietHours: { enabled: true, startTime: '20:00', endTime: '07:00', timezone: 'UTC' },
-    });
-    vi.setSystemTime(now);
-    // Standing in for the restart a config save triggers.
-    const rebuilt = new DeviceController({
-      hal,
-      config,
-      deleteFile,
-      send: () => Promise.resolve(),
-      awaitClockSync,
-    });
-    rebuilt.setStatus(DeviceStatus.Ready);
-    await rebuilt.start();
-    return rebuilt;
-  }
 
   it('applies quiet hours on start', async () => {
     // Schedule is 20:00 -> 07:00 UTC; move the clock into it.
@@ -1127,10 +1132,8 @@ describe('silent mode', () => {
     await controller.dispose();
     await config.update({
       quietHours: {
-        enabled: true,
-        startTime: '20:00',
-        endTime: '07:00',
         timezone: 'Europe/Berlin',
+        slots: [{ enabled: true, startTime: '20:00', endTime: '07:00' }],
       },
     });
     // 19:00 UTC is 20:00 in Berlin in June (CEST, UTC+2 — so 18:00 UTC is the boundary).
@@ -1286,9 +1289,9 @@ describe('a button with no contact [D-11]', () => {
   });
 });
 
-describe('reported faults', () => {
-  const kinds = (): string[] => faults.map((fault) => fault.kind);
+const kinds = (): string[] => faults.map((fault) => fault.kind);
 
+describe('reported faults', () => {
   it('reports a microphone that would not open', async () => {
     hal.failRecording = true;
     await press(0, HOLD_MS);
@@ -1489,6 +1492,38 @@ describe('config is snapshot, not watched', () => {
   });
 });
 
+async function readOnlyController(quietHours = false): Promise<DeviceController> {
+  await controller.dispose();
+  await config.update({
+    mode: { readOnly: true },
+    ...(quietHours
+      ? {
+          quietHours: {
+            timezone: 'UTC',
+            slots: [{ enabled: true, startTime: '20:00', endTime: '07:00' }],
+          },
+        }
+      : {}),
+  });
+  if (quietHours) vi.setSystemTime(new Date(Date.UTC(2026, 5, 15, 22, 30, 0)));
+
+  hal = new MockHal();
+  await hal.init();
+
+  const rebuilt = new DeviceController({
+    hal,
+    config,
+    deleteFile,
+    send: (request) => {
+      sent.push(request);
+      return Promise.resolve();
+    },
+  });
+  rebuilt.setStatus(DeviceStatus.Ready);
+  await rebuilt.start();
+  return rebuilt;
+}
+
 /**
  * Read-only mode (PRODUCT.md §1, "Read-only mode").
  *
@@ -1504,39 +1539,6 @@ describe('read-only mode [D-11]', () => {
    * well, not just stopped: `stop()` leaves its `buttonDown` listeners attached, and a press on
    * a shared mock would be answered by both controllers.
    */
-  async function readOnlyController(quietHours = false): Promise<DeviceController> {
-    await controller.dispose();
-    await config.update({
-      mode: { readOnly: true },
-      ...(quietHours
-        ? {
-            quietHours: {
-              enabled: true,
-              startTime: '20:00',
-              endTime: '07:00',
-              timezone: 'UTC',
-            },
-          }
-        : {}),
-    });
-    if (quietHours) vi.setSystemTime(new Date(Date.UTC(2026, 5, 15, 22, 30, 0)));
-
-    hal = new MockHal();
-    await hal.init();
-
-    const rebuilt = new DeviceController({
-      hal,
-      config,
-      deleteFile,
-      send: (request) => {
-        sent.push(request);
-        return Promise.resolve();
-      },
-    });
-    rebuilt.setStatus(DeviceStatus.Ready);
-    await rebuilt.start();
-    return rebuilt;
-  }
 
   it('answers a hold with the oops and never opens the microphone', async () => {
     const rebuilt = await readOnlyController();

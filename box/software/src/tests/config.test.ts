@@ -9,13 +9,18 @@ import {
   mergeConfig,
 } from '../config/configManager.ts';
 import {
+  BUTTON_KEYS,
   buttonIndexToKey,
   buttonKeyToIndex,
   configSchema,
+  configUpdateSchema,
   DEFAULT_BUTTON_TIMINGS,
+  duplicateTargets,
   enabledContacts,
+  isWifiPassword,
   parseTarget,
   toJid,
+  type ButtonKey,
   type DeviceConfig,
 } from '../config/schema.ts';
 
@@ -203,12 +208,12 @@ describe('concurrent and failed writes', () => {
 
     await Promise.all([
       config.update({ audio: { speakerVolumePercent: 31 } }),
-      config.update({ quietHours: { enabled: true } }),
+      config.update({ quietHours: { timezone: 'Europe/Berlin' } }),
     ]);
 
     const reloaded = await manager().load();
     expect(reloaded.config.audio.speakerVolumePercent).toBe(31);
-    expect(reloaded.config.quietHours.enabled).toBe(true);
+    expect(reloaded.config.quietHours.timezone).toBe('Europe/Berlin');
     expect(await readdir(workDir)).toEqual(['config.json']);
   });
 
@@ -282,10 +287,10 @@ describe('factory reset', () => {
 describe('mergeConfig', () => {
   it('merges section-wise without dropping sibling fields', async () => {
     const base = await validConfig();
-    const merged = mergeConfig(base, { quietHours: { enabled: false } });
+    const merged = mergeConfig(base, { quietHours: { timezone: 'Europe/Berlin' } });
 
-    expect(merged.quietHours.enabled).toBe(false);
-    expect(merged.quietHours.startTime).toBe(base.quietHours.startTime);
+    expect(merged.quietHours.timezone).toBe('Europe/Berlin');
+    expect(merged.quietHours.slots).toEqual(base.quietHours.slots);
     expect(merged.contacts).toEqual(base.contacts);
   });
 
@@ -324,6 +329,22 @@ describe('schema helpers', () => {
 });
 
 describe('schema validation rules', () => {
+  it('takes a Wi-Fi password of up to 63 characters or a raw 64-hex key, and nothing else', async () => {
+    const config = await validConfig();
+    const accepts = (password: string) =>
+      configSchema.safeParse({ ...config, wifi: { ssid: 'Casa', password } }).success;
+
+    expect(accepts('')).toBe(true);
+    expect(accepts('x'.repeat(63))).toBe(true);
+    expect(accepts('0123456789abcdefABCDEF'.repeat(3).slice(0, 64))).toBe(true);
+    expect(accepts('a'.repeat(64))).toBe(true);
+    expect(accepts('g'.repeat(64))).toBe(false);
+    expect(accepts('a'.repeat(63) + 'z')).toBe(false);
+    expect(accepts('a'.repeat(65))).toBe(false);
+    expect(isWifiPassword('a'.repeat(64))).toBe(true);
+    expect(isWifiPassword('g'.repeat(64))).toBe(false);
+  });
+
   it('refuses an enabled contact with no target', async () => {
     const config = await validConfig();
     config.contacts.button3 = { name: 'Grandma', target: '', enabled: true };
@@ -409,7 +430,17 @@ describe('schema validation rules', () => {
 
   it('refuses malformed quiet-hours times', async () => {
     const config = await validConfig();
-    config.quietHours = { ...config.quietHours, startTime: '25:00' };
+    config.quietHours = {
+      ...config.quietHours,
+      slots: [{ enabled: true, startTime: '25:00', endTime: '07:00' }],
+    };
+    expect(configSchema.safeParse(config).success).toBe(false);
+  });
+
+  it('refuses more quiet windows than the panel can show', async () => {
+    const config = await validConfig();
+    const slot = { enabled: true, startTime: '13:00', endTime: '15:00' };
+    config.quietHours = { ...config.quietHours, slots: Array.from({ length: 4 }, () => slot) };
     expect(configSchema.safeParse(config).success).toBe(false);
   });
 
@@ -539,12 +570,63 @@ describe('quiet-hours timezone', () => {
      */
     const config = manager();
     await config.load();
-    await config.update({ quietHours: { enabled: true, timezone: 'Europe/Berlin' } });
+    await config.update({ quietHours: { timezone: 'Europe/Berlin' } });
 
-    await config.update({ quietHours: { startTime: '21:30' } });
+    const slots = [{ enabled: true, startTime: '21:30', endTime: '07:00' }];
+    await config.update({ quietHours: { slots } });
 
     expect(config.current.quietHours.timezone).toBe('Europe/Berlin');
-    expect(config.current.quietHours.startTime).toBe('21:30');
+    expect(config.current.quietHours.slots).toEqual(slots);
+  });
+});
+
+describe('quiet-hours slots', () => {
+  /*
+   * Every box before several windows stored one, flat beside the zone. Failing to parse it would
+   * boot an installed device back into onboarding, so it is read as the first slot.
+   */
+  const flat = { enabled: true, startTime: '20:00', endTime: '07:00', timezone: 'Europe/Berlin' };
+
+  it('reads a single-window config written before slots existed', async () => {
+    const legacy = await validConfig();
+    const result = configSchema.safeParse({ ...legacy, quietHours: flat });
+
+    expect(result.success).toBe(true);
+    expect(result.data?.quietHours).toEqual({
+      timezone: 'Europe/Berlin',
+      slots: [{ enabled: true, startTime: '20:00', endTime: '07:00' }],
+    });
+    expect(result.data?.contacts.button1.name).toBe('Mom');
+  });
+
+  it('reads a disabled single window as a disabled slot, keeping its times', async () => {
+    const legacy = await validConfig();
+    const result = configSchema.safeParse({ ...legacy, quietHours: { ...flat, enabled: false } });
+
+    expect(result.data?.quietHours.slots).toEqual([
+      { enabled: false, startTime: '20:00', endTime: '07:00' },
+    ]);
+  });
+
+  it('accepts the flat shape from a panel still open on the old version', () => {
+    const result = configUpdateSchema.safeParse({ quietHours: flat });
+
+    expect(result.data?.quietHours?.slots).toEqual([
+      { enabled: true, startTime: '20:00', endTime: '07:00' },
+    ]);
+  });
+
+  it('replaces the slots whole, so removing one sticks', async () => {
+    const config = manager();
+    await config.load();
+    const night = { enabled: true, startTime: '20:00', endTime: '07:00' };
+    const nap = { enabled: true, startTime: '13:00', endTime: '15:00' };
+    await config.update({ quietHours: { slots: [night, nap] } });
+
+    await config.update({ quietHours: { slots: [night] } });
+
+    const reloaded = await manager().load();
+    expect(reloaded.config.quietHours.slots).toEqual([night]);
   });
 });
 
@@ -776,5 +858,130 @@ describe('legacy `phone` field migration', () => {
     };
 
     expect(configSchema.safeParse(legacy).success).toBe(false);
+  });
+});
+
+/** A box loaded from a file with these contacts, which the duplicate rule would refuse today. */
+async function inherited(contacts: Partial<Record<ButtonKey, string>>): Promise<ConfigManager> {
+  const legacy = await validConfig();
+  for (const key of BUTTON_KEYS) {
+    const target = contacts[key];
+    if (target !== undefined) legacy.contacts[key] = { name: `On ${key}`, target, enabled: true };
+  }
+  await writeFile(configPath, JSON.stringify(legacy), 'utf8');
+  const config = manager();
+  await config.load();
+  return config;
+}
+
+describe('one button, one contact', () => {
+  it('refuses to save two buttons on the same person, however the number is written', async () => {
+    const config = manager();
+    await config.load();
+    await config.save(await validConfig());
+
+    const attempt = config.update({
+      contacts: { button3: { name: 'Mom again', target: '+1 555-123-4567', enabled: true } },
+    });
+
+    await expect(attempt).rejects.toThrow(ConfigValidationError);
+    await expect(attempt).rejects.toMatchObject({
+      issues: [{ path: 'contacts.button3.target', message: expect.stringContaining('button1') }],
+    });
+    // Nothing reached the disk: the stored button3 is still the empty one.
+    const stored = configSchema.parse(JSON.parse(await readFile(configPath, 'utf8')) as unknown);
+    expect(stored.contacts.button3.target).toBe('');
+    expect(config.current.contacts.button3.enabled).toBe(false);
+  });
+
+  it('refuses two buttons on the same group', async () => {
+    const config = manager();
+    await config.load();
+    const candidate = await validConfig();
+    const group = '120363000000000000@g.us';
+    candidate.contacts.button1 = { name: 'Family', target: group, enabled: true };
+    candidate.contacts.button2 = { name: 'Family too', target: group, enabled: true };
+
+    await expect(config.save(candidate)).rejects.toThrow(ConfigValidationError);
+  });
+
+  it('ignores a disabled contact, which reaches no one', () => {
+    expect(
+      duplicateTargets({
+        button1: { target: '15551234567', enabled: true },
+        button2: { target: '15551234567', enabled: false },
+        button3: { target: '', enabled: false },
+      }).size,
+    ).toBe(0);
+  });
+
+  it('maps each later duplicate to the first button that has it', () => {
+    const duplicates = duplicateTargets({
+      button1: { target: '15551234567', enabled: true },
+      button2: { target: '0015551234567', enabled: true },
+      button3: { target: '+15551234567', enabled: true },
+    });
+    expect([...duplicates]).toEqual([
+      ['button2', 'button1'],
+      ['button3', 'button1'],
+    ]);
+  });
+
+  it('still loads a file written before the rule existed', async () => {
+    const legacy = await validConfig();
+    legacy.contacts.button2 = { name: 'Mom twice', target: '15551234567', enabled: true };
+    await writeFile(configPath, JSON.stringify(legacy), 'utf8');
+
+    const result = await manager().load();
+
+    // Refusing it would drop the box into onboarding and cost the parent every contact.
+    expect(result.source).toBe('file');
+    expect(result.config.contacts.button2.name).toBe('Mom twice');
+  });
+
+  it('lets such a file save other settings, but not add another duplicate', async () => {
+    const legacy = await validConfig();
+    legacy.contacts.button2 = { name: 'Mom twice', target: '15551234567', enabled: true };
+    await writeFile(configPath, JSON.stringify(legacy), 'utf8');
+    const config = manager();
+    await config.load();
+
+    // The portal's Wi-Fi rejoin cannot show the contacts, so it must not be blocked by them.
+    await config.update({ wifi: { ssid: 'NewRouter', password: 'correct-horse' } });
+    expect(config.current.wifi.ssid).toBe('NewRouter');
+
+    const attempt = config.update({
+      contacts: { button3: { name: 'Mom thrice', target: '+1 555 123 4567', enabled: true } },
+    });
+    await expect(attempt).rejects.toMatchObject({
+      issues: [{ path: 'contacts.button3.target', message: expect.stringContaining('button1') }],
+    });
+  });
+
+  const MOM = '15551234567';
+  const DAD = '15559876543';
+
+  it('refuses moving an inherited pair onto someone new together', async () => {
+    const config = await inherited({ button1: MOM, button2: MOM });
+    const attempt = config.update({
+      contacts: { button1: { target: DAD }, button2: { target: DAD } },
+    });
+    await expect(attempt).rejects.toThrow(ConfigValidationError);
+  });
+
+  it('refuses a button joining a contact that was not duplicated before', async () => {
+    const config = await inherited({ button1: MOM, button2: DAD });
+    await expect(config.update({ contacts: { button1: { target: DAD } } })).rejects.toThrow(
+      ConfigValidationError,
+    );
+  });
+
+  it('lets a partial clean-up through, though a duplicate remains', async () => {
+    const config = await inherited({ button1: MOM, button2: MOM, button3: MOM });
+
+    await config.update({ contacts: { button1: { target: '', enabled: false } } });
+
+    expect(config.current.contacts.button1.target).toBe('');
+    expect(config.current.contacts.button3.target).toBe(MOM);
   });
 });

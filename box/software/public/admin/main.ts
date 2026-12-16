@@ -10,9 +10,17 @@ import {
   textInput,
 } from '../shared/dom.ts';
 import { CHANNEL_TOKENS } from '../shared/theme.ts';
+import {
+  BUTTON_LABELS,
+  renderContacts,
+  type ButtonKey,
+  type ContactView,
+  type GroupOption,
+} from './contacts.ts';
+import { describeBuildDetails, fetchBuild, renderBuildFooter } from './buildFooter.ts';
+import { renderQuietHours, type QuietHoursView } from './quietHours.ts';
+import { showRestarting } from './restartOverlay.ts';
 import { describeRecentEvent, readRecentEvents, type RecentEventView } from './recentEvents.ts';
-// The same parser the device validates against, rather than a second one that can disagree.
-import { parseTarget } from '../../src/config/schema.ts';
 import type { ServerToSimulatorEvents, SimulatorToServerEvents } from '../../src/ipc/events.ts';
 
 /**
@@ -25,10 +33,6 @@ import type { ServerToSimulatorEvents, SimulatorToServerEvents } from '../../src
  * Its widgets come from shared/dom.ts and its styling from shared/base.css — the panel adds
  * only what is specific to it (admin.css) and nothing that looks like a private button.
  */
-
-type ButtonKey = 'button1' | 'button2' | 'button3';
-
-type ContactView = { name: string; target: string; enabled: boolean };
 
 type ConfigView = {
   version: number;
@@ -45,7 +49,7 @@ type ConfigView = {
     normalisePlayback: boolean;
     maxRecordingSeconds: number;
   };
-  quietHours: { enabled: boolean; startTime: string; endTime: string; timezone: string };
+  quietHours: QuietHoursView;
   buttons: {
     debounceMs: number;
     recordThresholdMs: number;
@@ -130,13 +134,6 @@ type StatusView = {
   driver: string;
 };
 
-const BUTTON_KEYS: readonly ButtonKey[] = ['button1', 'button2', 'button3'];
-const BUTTON_LABELS: Record<ButtonKey, string> = {
-  button1: 'Button 1 (left)',
-  button2: 'Button 2 (centre)',
-  button3: 'Button 3 (right)',
-};
-
 const statusLine = document.querySelector<HTMLParagraphElement>('#status');
 const sections = document.querySelector<HTMLElement>('#sections');
 
@@ -208,8 +205,6 @@ function describeApiError(detail: unknown): string | null {
  * Sections
  * ------------------------------------------------------------------ */
 
-type GroupOption = { id: string; subject: string };
-
 /** Groups the linked account belongs to, for the picker. Empty if unavailable. */
 async function fetchGroups(): Promise<GroupOption[]> {
   try {
@@ -226,134 +221,6 @@ async function fetchGroups(): Promise<GroupOption[]> {
   } catch {
     return [];
   }
-}
-
-function renderContacts(
-  config: ConfigView,
-  groups: readonly GroupOption[],
-  onSave: SaveFn,
-): HTMLElement {
-  const section = card('Contacts');
-  const inputs = new Map<
-    ButtonKey,
-    { name: HTMLInputElement; target: HTMLInputElement; enabled: HTMLInputElement }
-  >();
-
-  section.append(
-    element(
-      'p',
-      'field-hint',
-      'A button can point at one person or at one group. Only these targets can reach the ' +
-        'device — anything else is dropped.',
-    ),
-  );
-
-  for (const [index, key] of BUTTON_KEYS.entries()) {
-    const contact = config.contacts[key];
-    const row = element('div', 'contact');
-    // The buttons are colour-coded on the enclosure (PRODUCT.md §1); the row wears the same colour
-    // so a parent matches the form to the thing in front of the child without reading it.
-    row.style.setProperty('--channel', `var(${CHANNEL_TOKENS[index] ?? '--border-strong'})`);
-    row.append(element('h3', undefined, BUTTON_LABELS[key]));
-
-    const name = textInput(contact.name, { maxLength: 24 });
-    const target = textInput(contact.target, { placeholder: '15551234567' });
-    const enabled = checkbox(contact.enabled);
-
-    /*
-     * The resolved JID, shown as it is typed.
-     *
-     * A phone number is unverifiable by eye — every wrong one looks exactly like a right one,
-     * and the device has no screen to report the mistake on later. Echoing what the number
-     * will actually become is the only feedback available before a child presses the button
-     * and nothing happens.
-     */
-    const resolved = element('p', 'target-resolved');
-    const showResolution = (): void => {
-      const raw = target.value.trim();
-      if (raw.length === 0) {
-        resolved.textContent = '';
-        resolved.classList.remove('is-bad');
-        return;
-      }
-      const parsed = parseTarget(raw);
-      resolved.classList.toggle('is-bad', parsed === null);
-      resolved.textContent =
-        parsed === null
-          ? 'Not a usable target — a phone number needs its country code.'
-          : `${parsed.kind === 'group' ? 'Group' : 'Sends to'} ${parsed.jid}`;
-    };
-    target.addEventListener('input', showResolution);
-    showResolution();
-
-    row.append(
-      field('Name', name),
-      field(
-        'Phone number or group',
-        target,
-        'Phone: country code first. A +, 00, spaces or dashes are fine. ' +
-          'Groups end in @g.us — use the picker.',
-      ),
-      resolved,
-    );
-
-    // A group JID is opaque, so offer the ones this account is actually in.
-    if (groups.length > 0) {
-      const picker = element('select');
-      const blank = element('option');
-      blank.value = '';
-      blank.textContent = '— pick a group —';
-      picker.append(blank);
-      for (const group of groups) {
-        const option = element('option');
-        option.value = group.id;
-        option.textContent = group.subject;
-        if (group.id === contact.target) option.selected = true;
-        picker.append(option);
-      }
-      picker.addEventListener('change', () => {
-        if (picker.value.length === 0) return;
-        target.value = picker.value;
-        showResolution();
-        // Adopt the group's name unless the parent has already written one.
-        const chosen = groups.find((group) => group.id === picker.value);
-        if (chosen && name.value.trim().length === 0) name.value = chosen.subject.slice(0, 24);
-      });
-      row.append(field('Or choose a group', picker));
-    }
-
-    row.append(checkboxField('Enabled', enabled));
-    inputs.set(key, { name, target, enabled });
-    section.append(row);
-  }
-
-  if (groups.length === 0) {
-    section.append(
-      element(
-        'p',
-        'field-hint',
-        'No group list available — link WhatsApp first, then reload to pick from your groups.',
-      ),
-    );
-  }
-
-  section.append(
-    saveButton('Save contacts', () => {
-      const contacts: Partial<Record<ButtonKey, ContactView>> = {};
-      for (const key of BUTTON_KEYS) {
-        const row = inputs.get(key);
-        if (!row) continue;
-        contacts[key] = {
-          name: row.name.value.trim(),
-          target: row.target.value.trim(),
-          enabled: row.enabled.checked,
-        };
-      }
-      return onSave({ contacts });
-    }),
-  );
-
-  return section;
 }
 
 /**
@@ -389,7 +256,6 @@ function renderAudio(config: ConfigView, onSave: SaveFn): HTMLElement {
   const gain = numberInput(config.audio.micGainPercent, 0, 100);
   const enhance = checkbox(config.audio.enhanceCapture);
   const normalise = checkbox(config.audio.normalisePlayback);
-  const maxSeconds = numberInput(config.audio.maxRecordingSeconds, 1, 120);
 
   /*
    * Four numbers rather than one because the output chain has four stages and they multiply.
@@ -452,12 +318,6 @@ function renderAudio(config: ConfigView, onSave: SaveFn): HTMLElement {
       'Both are on by default and can be switched off to compare. Cleaning up the microphone also ' +
         'makes sending slightly quicker, because the encoder has less noise to work through.',
     ),
-    field(
-      'Maximum recording length (s)',
-      maxSeconds,
-      'Recommended 30. A held button stops recording here, so it also bounds how much space one ' +
-        'stuck button can use.',
-    ),
     testSpeakerButton(),
     saveButton('Save audio', () =>
       onSave({
@@ -469,91 +329,6 @@ function renderAudio(config: ConfigView, onSave: SaveFn): HTMLElement {
           micGainPercent: gain.valueAsNumber,
           enhanceCapture: enhance.checked,
           normalisePlayback: normalise.checked,
-          maxRecordingSeconds: maxSeconds.valueAsNumber,
-        },
-      }),
-    ),
-  );
-
-  return section;
-}
-
-/**
- * The zone list, from the browser rather than a list we ship.
- *
- * `Intl.supportedValuesOf` is the whole tzdata and stays current with the browser. Where it
- * is missing the fallback is deliberately tiny — the stored value plus UTC plus wherever this
- * browser thinks it is, which between them cover "leave it alone" and "set it to here", the
- * only two things a parent on an old phone actually needs.
- */
-function timeZoneNames(current: string): readonly string[] {
-  // try/catch rather than a feature test: TypeScript's lib types `supportedValuesOf` as
-  // always present, so an optional call is a lint error even though old browsers lack it.
-  let supported: readonly string[] = [];
-  try {
-    supported = Intl.supportedValuesOf('timeZone');
-  } catch {
-    supported = [];
-  }
-  const names = supported.length > 0 ? supported : [browserTimeZone(), 'UTC'];
-  return [...new Set([current, ...names])].toSorted((a, b) => a.localeCompare(b));
-}
-
-function browserTimeZone(): string {
-  return Intl.DateTimeFormat().resolvedOptions().timeZone || 'UTC';
-}
-
-function timeZoneSelect(current: string): HTMLSelectElement {
-  const select = element('select');
-  for (const name of timeZoneNames(current)) {
-    const option = element('option', undefined, name);
-    option.value = name;
-    select.append(option);
-  }
-  select.value = current;
-  return select;
-}
-
-function renderQuietHours(config: ConfigView, onSave: SaveFn): HTMLElement {
-  const section = card('Quiet hours');
-
-  const enabled = checkbox(config.quietHours.enabled);
-  const start = element('input');
-  start.type = 'time';
-  start.value = config.quietHours.startTime;
-  const end = element('input');
-  end.type = 'time';
-  end.value = config.quietHours.endTime;
-  const timezone = timeZoneSelect(config.quietHours.timezone);
-
-  /*
-   * Off is the shipped default, so the window's controls open greyed out. Without this the
-   * panel invites a parent to set 20:00–07:00, shows it saved, and does nothing — the times
-   * are stored either way, but only `enabled` decides whether they mean anything.
-   */
-  const schedule = [start, end, timezone];
-  const syncEnabled = (): void => {
-    for (const input of schedule) input.disabled = !enabled.checked;
-  };
-  enabled.addEventListener('change', syncEnabled);
-  syncEnabled();
-
-  section.append(
-    checkboxField('Enabled', enabled),
-    field('Start', start),
-    field('End', end, 'May cross midnight, e.g. 20:00 to 07:00.'),
-    field(
-      'Timezone',
-      timezone,
-      `The times above are read in this zone, not the box's clock. This browser is in ${browserTimeZone()}.`,
-    ),
-    saveButton('Save quiet hours', () =>
-      onSave({
-        quietHours: {
-          enabled: enabled.checked,
-          startTime: start.value,
-          endTime: end.value,
-          timezone: timezone.value,
         },
       }),
     ),
@@ -597,6 +372,8 @@ function renderButtonTimings(config: ConfigView, onSave: SaveFn): HTMLElement {
   const minRecording = numberInput(config.buttons.minRecordingMs, 0, 10_000);
   const resumeGrace = numberInput(config.buttons.resumeGraceMs, 0, 3000);
   const combo = numberInput(config.buttons.silentComboMs, 500, 15_000);
+  // Stored under `audio`, shown here: it is how long a hold can last, which is a press timing.
+  const maxSeconds = numberInput(config.audio.maxRecordingSeconds, 1, 120);
 
   /**
    * Shows the resulting press windows, so the numbers are not abstract.
@@ -650,6 +427,12 @@ function renderButtonTimings(config: ConfigView, onSave: SaveFn): HTMLElement {
         'message instead of sending it — for when a small hand slips. 0 sends immediately.',
     ),
     field('Silent-mode chord (ms)', combo, 'How long to hold Button 1 + Button 3 together.'),
+    field(
+      'Maximum recording length (s)',
+      maxSeconds,
+      'Recommended 30. A held button stops recording here, so it also bounds how much space one ' +
+        'stuck button can use.',
+    ),
     summary,
     saveButton('Save button timings', () =>
       onSave({
@@ -660,6 +443,7 @@ function renderButtonTimings(config: ConfigView, onSave: SaveFn): HTMLElement {
           resumeGraceMs: resumeGrace.valueAsNumber,
           silentComboMs: combo.valueAsNumber,
         },
+        audio: { maxRecordingSeconds: maxSeconds.valueAsNumber },
       }),
     ),
   );
@@ -674,7 +458,7 @@ function renderWifi(config: ConfigView, onSave: SaveFn): HTMLElement {
   const password = element('input');
   password.type = 'password';
   password.placeholder = config.wifi.password.length > 0 ? 'unchanged' : '';
-  password.maxLength = 63;
+  password.maxLength = 64;
 
   section.append(
     field('Network name (SSID)', ssid),
@@ -1227,14 +1011,10 @@ function renderStats(initial: StatsView): HTMLElement {
         `var(${CHANNEL_TOKENS[contact.index] ?? '--border-strong'})`,
       );
 
-      const heading = contact.name.trim().length > 0 ? contact.name : 'Not assigned';
-      row.append(
-        element(
-          'h3',
-          undefined,
-          `${BUTTON_LABELS[contact.key]} — ${heading}${contact.enabled ? '' : ' (off)'}`,
-        ),
-      );
+      // A button with no contact has only the placeholder name, which is not worth showing.
+      const heading =
+        contact.enabled && contact.name.trim().length > 0 ? contact.name : 'Not assigned';
+      row.append(element('h3', undefined, `${BUTTON_LABELS[contact.key]} — ${heading}`));
 
       const grid = element('div', 'stats-grid');
       grid.append(
@@ -1377,7 +1157,20 @@ function renderHealth(): HTMLElement {
   const body = element('div', 'health');
   const recent = element('div', 'health');
   const stamp = element('p', 'field-hint', 'Reading…');
-  section.append(body, recent, stamp);
+  const build = element('div', 'stats-grid');
+  section.append(body, build, recent, stamp);
+  void (async () => {
+    const info = await fetchBuild();
+    if (info === null) return;
+    build.append(
+      ...describeBuildDetails(info).map(([label, value]) => {
+        const item = readout(label, value);
+        // The SHA-256 is 64 characters: in one column it broke into three lines and took its label.
+        if (value.length > 32) item.classList.add('readout-wide');
+        return item;
+      }),
+    );
+  })();
 
   /*
    * The warnings and errors since the software last started: the one post-mortem a parent can
@@ -1568,6 +1361,24 @@ function renderHealth(): HTMLElement {
   return section;
 }
 
+/** Asks the root agent to reboot or power off; a dropped connection is what success looks like. */
+async function requestPower(action: 'reboot' | 'poweroff'): Promise<void> {
+  let response: Response;
+  try {
+    response = await fetch('/api/system/power', {
+      method: 'POST',
+      headers: { 'content-type': 'application/json' },
+      body: JSON.stringify({ action }),
+    });
+  } catch {
+    // The connection dropping is what success looks like from here, so this is not an error.
+    return;
+  }
+  if (response.ok) return;
+  const detail: unknown = await response.json().catch(() => null);
+  throw new Error(describeApiError(detail) ?? 'the box would not accept that');
+}
+
 /**
  * Reboot and shut down.
  *
@@ -1592,31 +1403,13 @@ function renderPower(): HTMLElement {
     ),
   );
 
-  const power = (action: 'reboot' | 'poweroff'): Promise<void> =>
-    (async (): Promise<void> => {
-      let response: Response;
-      try {
-        response = await fetch('/api/system/power', {
-          method: 'POST',
-          headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ action }),
-        });
-      } catch {
-        // The connection dropping is what success looks like from here, so this is not an error.
-        return;
-      }
-      if (response.ok) return;
-      const detail: unknown = await response.json().catch(() => null);
-      throw new Error(describeApiError(detail) ?? 'the box would not accept that');
-    })();
-
   block.append(
     dangerConfirm({
       label: 'Restart the box',
       question: 'Restart now? It will be back in about a minute.',
       confirmLabel: 'Restart',
       busyLabel: 'Restarting…',
-      run: () => power('reboot'),
+      run: () => requestPower('reboot'),
     }),
     dangerConfirm({
       label: 'Shut the box down',
@@ -1624,7 +1417,7 @@ function renderPower(): HTMLElement {
         'Shut down now? It can only be turned back on by unplugging it and plugging it in again.',
       confirmLabel: 'Shut down',
       busyLabel: 'Shutting down…',
-      run: () => power('poweroff'),
+      run: () => requestPower('poweroff'),
       terminal: () => [
         element('p', undefined, 'Shutting down.'),
         element(
@@ -1729,39 +1522,13 @@ function saveButton(label: string, run: () => Promise<void>): HTMLButtonElement 
   return actionButton(label, run, reportError);
 }
 
-/**
- * Tells the user the device is coming back.
- *
- * Socket.io reconnects on its own, so this is only about not leaving them staring at a page
- * that has silently stopped updating.
- */
+/** Says the save landed and hands the page to the overlay until the box is back. */
 function noteRestarting(): void {
-  if (!statusLine) return;
-  statusLine.textContent = 'Saved — device restarting to apply settings…';
-  statusLine.classList.remove('error');
-  // Reload once it is back, so every field reflects what was actually persisted.
-  window.setTimeout(() => {
-    void waitForDeviceThenReload();
-  }, 1200);
-}
-
-async function waitForDeviceThenReload(): Promise<void> {
-  for (let attempt = 0; attempt < 40; attempt++) {
-    try {
-      const response = await fetch('/api/status', { cache: 'no-store' });
-      if (response.ok) {
-        window.location.reload();
-        return;
-      }
-    } catch {
-      // Still down; keep waiting.
-    }
-    await new Promise((resolve) => window.setTimeout(resolve, 500));
-  }
   if (statusLine) {
-    statusLine.textContent = 'Device did not come back — check that the server is running.';
-    statusLine.classList.add('error');
+    statusLine.textContent = 'Saved — device restarting to apply settings…';
+    statusLine.classList.remove('error');
   }
+  showRestarting();
 }
 
 function reportError(error: unknown): void {
@@ -2002,6 +1769,8 @@ function describeStatus(status: StatusView): string {
 
 async function main(): Promise<void> {
   if (!sections) return;
+  const footer = document.querySelector<HTMLElement>('#build');
+  if (footer) void renderBuildFooter(footer);
 
   let status: StatusView | null = null;
   try {
@@ -2027,8 +1796,6 @@ async function main(): Promise<void> {
     );
   }
 
-  const onSave: SaveFn = (patch) => putConfig(patch);
-
   /*
    * Fetched before the page is laid out, not after: the card is the first thing on it, and
    * appending it late would push everything else down under a parent's cursor. Null whenever
@@ -2043,7 +1810,7 @@ async function main(): Promise<void> {
   const whatsappNeedsAttention =
     whatsappState === null || WHATSAPP_NEEDS_ATTENTION.has(whatsappState);
 
-  const whatsappSection = status ? renderWhatsApp(status, config, onSave) : null;
+  const whatsappSection = status ? renderWhatsApp(status, config, putConfig) : null;
 
   // Above everything, in both layouts. It reports rather than asks, which is why it goes first.
   if (stats) sections.append(renderStats(stats));
@@ -2056,24 +1823,24 @@ async function main(): Promise<void> {
     if (whatsappSection) sections.append(whatsappSection);
     sections.append(
       sectionDivider('Advanced'),
-      renderAudio(config, onSave),
-      renderButtonTimings(config, onSave),
+      renderAudio(config, putConfig),
+      renderButtonTimings(config, putConfig),
       renderHealth(),
       renderFactoryReset(),
     );
   } else if (config) {
     const groups = await fetchGroups();
     sections.append(
-      renderContacts(config, groups, onSave),
-      renderSending(config, onSave),
-      renderQuietHours(config, onSave),
+      renderContacts(config.contacts, groups, putConfig, saveButton),
+      renderSending(config, putConfig),
+      renderQuietHours(config.quietHours, putConfig, saveButton),
     );
     if (whatsappSection) sections.append(whatsappSection);
     sections.append(
-      renderWifi(config, onSave),
+      renderWifi(config, putConfig),
       sectionDivider('Advanced'),
-      renderAudio(config, onSave),
-      renderButtonTimings(config, onSave),
+      renderAudio(config, putConfig),
+      renderButtonTimings(config, putConfig),
       renderHealth(),
       renderFactoryReset(),
     );

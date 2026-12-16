@@ -37,10 +37,8 @@
     "maxRecordingSeconds": 30
   },
   "quietHours": {
-    "enabled": false,
-    "startTime": "20:00",
-    "endTime": "07:00",
-    "timezone": "UTC"
+    "timezone": "UTC",
+    "slots": [{ "enabled": false, "startTime": "20:00", "endTime": "07:00" }]
   },
   "buttons": {
     "debounceMs": 60,

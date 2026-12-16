@@ -177,7 +177,7 @@ one is.
 | `ledAnimator`         | Device state → LED frames, on a 50 ms tick                                  |
 | `deviceState`         | The observable state, in one place, with change notification                |
 | `networkSupervisor`   | When the setup hotspot goes up and when it steps aside                      |
-| `quietHours`          | Whether now falls inside the window, read in the configured IANA zone       |
+| `quietHours`          | Whether now falls inside any enabled window, read in the configured IANA zone |
 | `deviceController`    | The wiring: intents in, capture / playback / cues / LEDs out                |
 
 ### Failures are reported, not swallowed
@@ -555,6 +555,11 @@ and a crash during a clean restart still reports as one.
 partial throughout, `mergeConfig` merges field by field, and the cross-field rules (debounce <
 threshold, an enabled contact has a target) are enforced by `ConfigManager.save()` against the
 **merged** config.
+
+One rule is checked **on save only, never on load**: no two enabled buttons may resolve to the same
+JID (`duplicateTargets()` in `schema.ts`). Putting it in the schema would make a `config.json`
+written before the rule existed fail validation at boot, and an invalid file falls back to the
+defaults — costing the parent every contact over a duplicate the box had been running with.
 
 That last part is load-bearing: a patch raising `debounceMs` does not carry `recordThresholdMs`,
 so the rule can only be checked after merging. Sections with a refinement are written as a plain
@@ -936,9 +941,10 @@ credentials and reconnection. Baileys reaches it through four injected functions
 
 ### Where Baileys 7 differs from what the guides show
 
-Baileys is pinned to `7.1.0` exactly, a stable release that carries
-7.0.2's security fixes. It replaced `7.0.0-rc14` on 2026-12-06, and 7.1.0 reads the rc14
-session files as they are, so an upgrade keeps the pairing. `ws` is forced to `^8.23.1` by an npm
+Baileys is pinned to `7.2.1` exactly, a stable release that carries
+7.0.2's security fixes. It replaced `7.0.0-rc14` on 2026-12-06 (via 7.1.0, which reads the rc14
+session files as they are) and went from 7.1.0 to 7.2.1 on 2026-12-11; 7.2.x reads 7.1.0's session
+files as they are too, so an upgrade keeps the pairing. `ws` is forced to `^8.23.1` by an npm
 `overrides` entry, because `engine.io-client` pins `~8.21` and the production audit fails on the
 pong-flood advisory below 8.23. Most examples online are for 6.x, and several of their habits are
 wrong here:
@@ -960,6 +966,12 @@ wrong here:
   sent while the box was off. Their `messageTimestamp` is a protobuf `Long`, and plain arithmetic on
   one gives `NaN`.
 - **`syncFullHistory` stays off**: it would pull every chat the account has into a 512 MB machine.
+- **Since 7.2.0 Baileys keeps a `message-secret` record per message** in the auth key store, one
+  small file per sent or received message in `whatsapp/authState.ts`, which is generic over the
+  key type and so needs nothing for it. It is deleted on revoke, and Baileys only prunes the
+  records of a cleared or deleted chat through an optional `listIds` on the store, which this one
+  does not implement (`PENDING.md`). `sharp` is no longer installed: it became an optional peer in
+  7.1.1, and the box sends audio only.
 - Smaller: there is no `isJidUser` (groups are a `@g.us` suffix check), and the socket config's
   `version?: WAVersion` rejects an explicit `undefined` under `exactOptionalPropertyTypes`, so it is
   spread in conditionally.
@@ -988,7 +1000,7 @@ window leaves a file it reads as "never paired": the box silently unlinked.
 | ------ | ------- | ---- |
 | `restartRequired` (515) | either | reconnect at once — this is how a successful scan finishes |
 | anything else | **no** | `notLinked`. Baileys ends an unscanned QR with `timedOut` (408), which is also `connectionLost`; retrying it would start a new round of codes for ever |
-| `loggedOut` (401) | yes | `notLinked`, credentials deleted |
+| `loggedOut` (401) | yes | `notLinked`, credentials deleted. Since 7.2.0 a `<stream:error>` also maps here when it carries `code="516"` or a `<conflict>` that is not `type="replaced"` (WhatsApp Web logs out on those); before, 516 was retried for ever |
 | `connectionReplaced` (440), `forbidden` (403) | yes | `disconnected` with a detail saying why, **no retry** until the daemon restarts |
 | anything else | yes | `disconnected`, reconnect on the ladder below |
 
@@ -1043,7 +1055,7 @@ and not 45: two stalled hosts still answer inside the minute.
 
 ### "Delete for everyone"
 
-Baileys 7.1.0 reports it on `messages.update` as `{ key: { …the revoker's key, id: <deleted
+Baileys 7.2.1 reports it on `messages.update` as `{ key: { …the revoker's key, id: <deleted
 id> }, update: { message: null, messageStubType: REVOKE } }` (`Utils/process-message.js`), and lets
 it through from other users on purpose. The client turns that into a `revoked` event addressed like a
 voice note; the bridge runs it through `whitelist.evaluate`, and only for an allowed chat sends

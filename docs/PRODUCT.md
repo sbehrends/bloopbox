@@ -171,7 +171,7 @@ The details, all of which are the difference between a rule and an annoyance:
 
 ### A button with no contact
 
-A button with no contact assigned (or a disabled one) takes no message, and says so the way
+A button with no contact assigned takes no message, and says so the way
 read-only does: a hold is refused with the "oops" at the moment the bip would have played, and
 **the microphone never opens**, so a child's voice is never captured for a message that could not be
 sent. A quick tap answers "oops" as any empty button does, and notes still waiting on it — assigned
@@ -286,6 +286,20 @@ contact picker with no account behind it is a form that silently cannot work.
 - **Linked** — Contacts, Sending (read-only mode), Quiet hours, WhatsApp, Wi-Fi, then Advanced
   (Audio, Button timings, Device health, Factory reset). *Read receipts* is a setting for a live
   account, so it appears only once the state is `connected`.
+- **Each contact row asks Person or Group first**, then shows only that kind's control: the number
+  field, or a search over the linked account's groups (case, accents and emoji ignored, every typed
+  word matched in any order, six matches at a time). A chosen group stays listed alone until the parent searches again, and a group already on
+  another button is listed but cannot be picked.
+- **Contacts ends with a link to the site's portrait page** (`/portrait-print/` on the bloopbox
+  site), which frames a photo of each contact to print for the box. It opens in a new tab and runs
+  in the parent's browser; the panel sends it nothing.
+- **The footer links to the manual's lights section and to the bloopbox site**, both in a new tab.
+  The lights are the only thing the box itself can say, so their key is always on the page.
+- **The footer also names the version** (`bloopbox 1.1.0`), which is what a parent reads out when
+  asking for help. **Device health** repeats the version beside the finer detail: commit, build
+  date and a SHA-256 over the installed app (`dist/` and `package-lock.json`), all from
+  `GET /api/build`, which tell two builds of one version apart. A development checkout reads its
+  commit from `.git` and shows "none, development build" in place of the SHA-256.
 - **Activity sits above everything, in both layouts.** It is the only card that reports rather
   than asks — see below.
 - **On the first link of a page's life the panel reloads itself**, because Contacts and its group
@@ -415,10 +429,8 @@ the shipped defaults, except `system`, `wifi` and `contacts`, which show a confi
     "maxRecordingSeconds": 30
   },
   "quietHours": {
-    "enabled": false,
-    "startTime": "20:00",
-    "endTime": "07:00",
-    "timezone": "UTC"
+    "timezone": "UTC",
+    "slots": [{ "enabled": false, "startTime": "20:00", "endTime": "07:00" }]
   },
   "buttons": {
     "debounceMs": 60,
@@ -441,21 +453,35 @@ normalisation; `+`, `00`, spaces and dashes are accepted and stripped) or a **gr
 `@g.us`. A number left with a national trunk prefix and no country code is **rejected**, not guessed
 at. The field was called `phone` in earlier versions and is migrated automatically.
 
+`contacts.*.enabled` is **derived, not chosen**: a button works exactly when it has a contact. The
+admin panel has no on/off switch; it writes `enabled` from the target, and each button's **Clear**
+empties the row, which turns the button off at the next save. The field stays in the file so an
+older release can still read it. A contact an older release had switched off stays off
+until the parent saves the Contacts card again, and the panel says so beside that row rather than
+switching it back on unannounced.
+
 Cross-field rules, enforced against the **merged** config on every save:
 
 - `debounceMs` < `recordThresholdMs` — without a gap the bip could never precede a recording. The
   tap window itself is wider than this rule implies: it runs to `recordThresholdMs + minRecordingMs`
   (§1, sending, step 6)
 - an enabled contact must have a target
+- no two buttons on the same person or group — compared on the resolved JID, so `+49 151…` and
+  `0049151…` are the same person. Checked when a config is saved, not when one is loaded, so a
+  file that predates the rule still boots; and a save refuses only a duplicate it would add, so
+  such a box can still change its Wi-Fi or any other setting
 
 Anything added after devices already had a `config.json` defaults itself, so a file written before
 it still parses rather than failing validation, falling back to defaults and wiping the parent's
 contacts. The `buttons`, `whatsapp` and `mode` sections use Zod's `.prefault({})`; the later
-`audio` fields and `quietHours.timezone` carry field defaults.
+`audio` fields and `quietHours.timezone` carry field defaults. A `quietHours` section in the
+single-window shape (`enabled`, `startTime`, `endTime` beside `timezone`) is read as one slot and
+rewritten on the next save, as is a contact's old `phone` field.
 
 `PUT /api/config` accepts **any subset of any section, to any depth** — except `version`,
 `system.adminPasswordHash` and `system.configured`, which are not client-editable (of `system`, only
-`hostname` is).
+`hostname` is). One field is not merged: `quietHours.slots` is an array and a patch replaces it
+whole, so a removed window stays removed rather than being merged back by position.
 
 ---
 
@@ -563,7 +589,7 @@ The suites that lock the behaviour in this document:
 | `ledAnimator.test.ts`                  | Every §6 pattern's digital output, on fake timers                        |
 | `ledPriority.test.ts`                  | The per-LED priority ladder where §6's patterns collide                   |
 | `audioQueue.test.ts`                   | FIFO ordering when several notes arrive from one contact                  |
-| `quietHours.test.ts`                   | The schedule, including a window that wraps past midnight (§7)            |
+| `quietHours.test.ts`                   | The schedule: a window wrapping past midnight, several windows at once (§7) |
 | `soundFiles.test.ts`                   | Every designed cue's source recording is committed (§7)                  |
 | `purge.test.ts`, `recovery.test.ts`    | The 48 h TTL, and rebuilding the unread queue after a restart (§8)        |
 | `mediaDownload.test.ts`, `readKeys.test.ts` | Bounded downloads, and read receipts surviving a bridge restart (§8) |
@@ -652,14 +678,20 @@ Mastering is a decision in `scripts/generate-sounds.ts`, not a filter's side eff
 ### Silence and quiet hours
 
 - **Manual toggle:** hold Button 1 + Button 3 together for `silentComboMs` (3 s).
-- **Scheduled quiet hours:** a start and end time from the admin panel, 20:00 → 07:00 when switched
-  on. The window **wraps past midnight**, which is the normal case for a child's bedroom rather
-  than an edge case, and is half-open — quiet at exactly 20:00, audible at exactly 07:00.
-- **The window is read in `quietHours.timezone`, an IANA zone name, not on the device's clock.**
+- **Scheduled quiet hours:** up to **three** windows (`quietHours.slots`), each a start time, an
+  end time and its own on/off, so the night and a nap or two each get one. The box is quiet while
+  **any** enabled window is open; overlapping or touching windows simply run together. The admin
+  panel always shows three rows: a filled one with Edit and Remove, an empty one with Add. The
+  first window added is 20:00 → 07:00, any later one 13:00 → 15:00. A window **may wrap past
+  midnight**, which is the normal case for a child's bedroom rather than an edge case, and is
+  half-open: quiet at exactly 20:00, audible at exactly 07:00. A window whose start equals its end
+  is never quiet; the panel will not save one.
+- **Every window is read in `quietHours.timezone`, an IANA zone name, not on the device's clock.**
+  One zone for all of them: they describe one room.
   That clock is not neutral: Raspberry Pi OS defaults to **Europe/London** (measured on a real
   device, 2026-08-17), so an unset zone means the schedule silently runs on somebody else's
   afternoon. The admin panel offers a picker and names the browser's own zone underneath it.
-- **Quiet hours ship disabled**, because the only zone the device can honestly default to is UTC
+- **Quiet hours ship disabled** (one night window, switched off), because the only zone the device can honestly default to is UTC
   and a window in the wrong zone is worse than no window: the box goes silent at the wrong hours,
   and on a device with no screen that is indistinguishable from a broken one. Switching it on and
   choosing a zone is one visit to the admin panel.

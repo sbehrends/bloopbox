@@ -59,8 +59,8 @@
   min-block-size: 2.5rem;
 }
 
-/* Below 56rem the section links move into a disclosure, and GitHub with them, so a phone's bar is
-   the lockup, Build and the menu button. */
+/* Below 56rem the section links move into a disclosure, with GitHub and My bloopbox, so a phone's
+   bar is the lockup, Build and the menu button. */
 .headerActions .wideOnly {
   display: none;
 }
@@ -185,5 +185,17 @@
 
   .menu {
     display: none;
+  }
+}
+
+/* GitHub waits for the room. Between 56 and 72rem the manual's five section links, My bloopbox and
+   Build fill the bar, and the parent's own box matters more here than the source (the footer has it). */
+.headerActions .widestOnly {
+  display: none;
+}
+
+@media (width >= 72rem) {
+  .headerActions .widestOnly {
+    display: inline-flex;
   }
 }

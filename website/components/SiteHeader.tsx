@@ -31,8 +31,15 @@ export function SiteHeader({
           <a href={pageLink.href}>{pageLink.label}</a>
         </nav>
         <div className={styles.headerActions}>
-          <a className={`btn btn-secondary ${styles.headerCta} ${styles.wideOnly}`} href={links.repo}>
+          <a className={`btn btn-secondary ${styles.headerCta} ${styles.widestOnly}`} href={links.repo}>
             GitHub
+          </a>
+          <a
+            className={`btn btn-secondary ${styles.headerCta} ${styles.wideOnly}`}
+            href={links.box}
+            title="Your box's settings page. Works on the same Wi-Fi as the box."
+          >
+            My bloopbox
           </a>
           <a
             className={`btn btn-primary ${styles.headerCta}`}
@@ -41,7 +48,14 @@ export function SiteHeader({
           >
             Build
           </a>
-          <MobileNav items={[...nav, pageLink, { href: links.repo, label: 'GitHub' }]} />
+          <MobileNav
+            items={[
+              ...nav,
+              pageLink,
+              { href: links.repo, label: 'GitHub' },
+              { href: links.box, label: 'My bloopbox' },
+            ]}
+          />
         </div>
       </div>
     </header>

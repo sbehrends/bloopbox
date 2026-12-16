@@ -348,16 +348,16 @@ describe('clearing', () => {
   });
 });
 
-describe('remove — a note deleted for everyone', () => {
-  /** Waits until the mock HAL is holding `path` open, i.e. that note is mid-playback. */
-  async function untilPlaying(path: string): Promise<void> {
-    for (let i = 0; i < 100; i++) {
-      if (hal.nowPlaying === path) return;
-      await Promise.resolve();
-    }
-    throw new Error(`never started playing ${path}`);
+/** Waits until the mock HAL is holding `path` open, i.e. that note is mid-playback. */
+async function untilPlaying(path: string): Promise<void> {
+  for (let i = 0; i < 100; i++) {
+    if (hal.nowPlaying === path) return;
+    await Promise.resolve();
   }
+  throw new Error(`never started playing ${path}`);
+}
 
+describe('remove — a note deleted for everyone', () => {
   it('takes a waiting note out of its queue and hands it back', () => {
     const queue = manager();
     const first = note();

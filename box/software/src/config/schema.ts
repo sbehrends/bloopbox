@@ -206,11 +206,24 @@ const systemSchema = z.object({
   configured: z.boolean(),
 });
 
+/** WPA2 takes a passphrase of at most 63 characters or the 64-hex-digit pre-shared key itself. */
+export const WIFI_RAW_KEY = /^[0-9A-Fa-f]{64}$/;
+
+/** The length ceiling for a typed passphrase; the raw key is the one allowed exception. */
+export const WIFI_PASSPHRASE_MAX = 63;
+
+/** Whether a Wi-Fi password is storable: "" (open or unset), up to 63 characters, or a raw key. */
+export function isWifiPassword(value: string): boolean {
+  return value.length <= WIFI_PASSPHRASE_MAX || WIFI_RAW_KEY.test(value);
+}
+
 const wifiSchema = z.object({
   /** Empty until onboarding; 32 bytes is the 802.11 maximum. */
   ssid: z.string().max(32),
-  /** WPA2 passphrases are 8-63 characters; "" means open or not yet set. */
-  password: z.string().max(63),
+  /** "" means open or not yet set; otherwise see `isWifiPassword`. */
+  password: z
+    .string()
+    .refine(isWifiPassword, 'must be at most 63 characters, or a 64-digit hex key'),
 });
 
 /**
@@ -287,13 +300,35 @@ const audioSchema = z.object({
   maxRecordingSeconds: z.number().int().min(1).max(120),
 });
 
-const quietHoursSchema = z.object({
+/** How many quiet windows a box can hold: the night, and a nap or two. */
+export const MAX_QUIET_SLOTS = 3;
+
+/** One quiet window. May wrap past midnight (20:00 -> 07:00); see src/core/quietHours.ts. */
+const quietSlotSchema = z.object({
   enabled: z.boolean(),
-  /** May wrap past midnight (20:00 -> 07:00); see src/core/quietHours.ts. */
   startTime: timeOfDaySchema,
   endTime: timeOfDaySchema,
+});
+
+/**
+ * Reads the single-window shape (`enabled`, `startTime`, `endTime` beside `timezone`) as one slot.
+ *
+ * Every box before multiple windows has that shape on its card, and failing to parse it would fall
+ * back to the defaults and boot into onboarding. Rewritten on the next save, like `migrateContact`.
+ */
+function migrateQuietHours(value: unknown): unknown {
+  if (typeof value !== 'object' || value === null) return value;
+  if ('slots' in value || !('startTime' in value) || !('endTime' in value)) return value;
+  // `in` narrows `value`, so the times are readable without a cast; `enabled` may be absent.
+  const { startTime, endTime, ...rest } = value;
+  const { enabled, ...others } = { enabled: false, ...rest };
+  return { ...others, slots: [{ enabled, startTime, endTime }] };
+}
+
+const quietHoursShape = z.object({
   /**
-   * The zone `startTime` and `endTime` are read in — **not** the device clock's.
+   * The zone every slot's times are read in — **not** the device clock's. One zone for all of
+   * them: they describe one room.
    *
    * Defaulted rather than required so a config.json written before this field existed still
    * parses. An unparseable config falls back to the defaults in RAM and boots into
@@ -301,7 +336,11 @@ const quietHoursSchema = z.object({
    * addition. Locked by the "quiet-hours timezone" block in `config.test.ts`.
    */
   timezone: timeZoneSchema,
+  /** Up to {@link MAX_QUIET_SLOTS} windows; the box is quiet while any enabled one is open. */
+  slots: z.array(quietSlotSchema).max(MAX_QUIET_SLOTS),
 });
+
+const quietHoursSchema = z.preprocess(migrateQuietHours, quietHoursShape);
 
 /**
  * Button press timings (PRODUCT.md §1, §5).
@@ -440,6 +479,7 @@ export type DeviceConfig = z.infer<typeof configSchema>;
 export type ContactConfig = z.infer<typeof contactSchema>;
 export type AudioConfig = z.infer<typeof audioSchema>;
 export type QuietHoursConfig = z.infer<typeof quietHoursSchema>;
+export type QuietSlot = z.infer<typeof quietSlotSchema>;
 export type ButtonTimings = z.infer<typeof buttonTimingsSchema>;
 export type WhatsAppConfig = z.infer<typeof whatsappSchema>;
 export type ModeConfig = z.infer<typeof modeSchema>;
@@ -476,7 +516,7 @@ export const configUpdateSchema = z
       })
       .partial(),
     audio: audioSchema.partial(),
-    quietHours: quietHoursSchema.partial(),
+    quietHours: z.preprocess(migrateQuietHours, quietHoursShape.partial()),
     buttons: buttonTimingsShape.partial(),
     whatsapp: whatsappShape.partial(),
     mode: modeShape.partial(),
@@ -512,4 +552,35 @@ export function enabledContacts(config: DeviceConfig): ResolvedContact[] {
     if (!parsed) return [];
     return [{ key, index: buttonKeyToIndex(key), contact, jid: parsed.jid, kind: parsed.kind }];
   });
+}
+
+/** The two fields of a contact the duplicate rule reads; the panel's rows carry the same pair. */
+export type ContactTargetView = { readonly target: string; readonly enabled: boolean };
+
+/**
+ * Each button whose contact is already on an earlier button, mapped to that earlier button.
+ *
+ * One button, one person or group. Two buttons on one chat leave an arriving note with no single
+ * lamp to light, and a parent who did it meant to pick someone else. Compared on the resolved JID,
+ * so `+1 555…` and `1555…` are the same person. Only enabled contacts count: a disabled one
+ * reaches no one.
+ *
+ * Checked on save, never on load (`ConfigManager`): a file written before this rule existed must
+ * still boot, or a duplicate would cost the parent every contact.
+ */
+export function duplicateTargets(
+  contacts: Readonly<Record<ButtonKey, ContactTargetView>>,
+): Map<ButtonKey, ButtonKey> {
+  const firstByJid = new Map<string, ButtonKey>();
+  const duplicates = new Map<ButtonKey, ButtonKey>();
+  for (const key of BUTTON_KEYS) {
+    const contact = contacts[key];
+    if (!contact.enabled) continue;
+    const jid = parseTarget(contact.target)?.jid;
+    if (jid === undefined) continue;
+    const first = firstByJid.get(jid);
+    if (first === undefined) firstByJid.set(jid, key);
+    else duplicates.set(key, first);
+  }
+  return duplicates;
 }

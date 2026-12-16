@@ -342,8 +342,8 @@ Not work, but things that could bite.
   fresh `npm install`). 7.1.0 adds two things worth adopting deliberately, not in passing:
   `autoConnect: false` with Baileys' own reconnect, and `useSqliteAuthState` (our file store is
   still atomic and still read by the gate's compatibility test). 7.2.1 was published the day it
-  was adopted (2026-12-11) and has run against no real WhatsApp session from this repo: pairing,
-  send, receive and revoke need a bench check on the reference board before a release carries it.
+  was adopted (2026-12-11). 1.1.0 carries it after running on the reference board with a real
+  WhatsApp session (reported working, 2026-12-16); revoke was not checked on its own.
 - **The auth directory grows by one file per message since Baileys 7.2.0** (`message-secret-*.json`,
   about 100 bytes of JSON in a 4 KB block, each written with an fsync). Revoke deletes the record;
   nothing else does unless the store implements the optional `listIds(type)`, which
